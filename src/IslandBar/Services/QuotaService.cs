@@ -1121,7 +1121,7 @@ namespace IslandBar.Services
 
             var servers = await FindAntigravityServers();
             if (servers.Count == 0) { _agProblem = "not-running"; AgDiag("沒有找到執行中的 Antigravity 背景服務（language_server）"); return null; }
-            if (servers.All(sv => sv.token == null && sv.extToken == null)) { _agProblem = "no-token"; AgDiag("找到程序但命令列沒有 --csrf_token：" + string.Join(" / ", servers.Select(sv => sv.desc))); return null; }
+            if (servers.All(sv => sv.token == null && sv.extToken == null)) { _agProblem = "no-token"; AgDiag("找到程序但讀不到連線 token（命令列和 daemon 檔都沒有）：" + string.Join(" / ", servers.Select(sv => sv.desc))); return null; }
 
             // 每個 Antigravity 背景程序都試：所有監聽中的連接埠（HTTPS → HTTP），最後試 extension server 的連接埠（HTTP）
             var notes = new List<string>();
@@ -1216,13 +1216,54 @@ namespace IslandBar.Services
             catch { return (0, null); }
         }
 
+        /// <summary>
+        /// Antigravity 2.34 以後：language_server 啟動時把連線資訊寫在 %USERPROFILE%\.gemini\&lt;app_data_dir&gt;\daemon\
+        /// 的 hub_&lt;port&gt;.json／ls_&lt;id&gt;.json（pid、httpsPort、httpPort、csrfToken）。優先用 pid 對得上的那一份。
+        /// </summary>
+        private static (string token, List<int> ports) DaemonInfo(string dataDir, int pid)
+        {
+            var found = new List<(string token, List<int> ports, bool pidMatch, DateTime time)>();
+            try
+            {
+                var dirs = new List<string> { Path.Combine(Home, ".gemini", dataDir, "daemon") };
+                string gemini = Path.Combine(Home, ".gemini");
+                if (Directory.Exists(gemini))
+                    foreach (var sub in Directory.GetDirectories(gemini)) { string dd = Path.Combine(sub, "daemon"); if (!dirs.Contains(dd)) dirs.Add(dd); }
+                foreach (var dir in dirs.Where(Directory.Exists))
+                {
+                    foreach (var f in Directory.GetFiles(dir, "*.json").Where(f => Path.GetFileName(f).StartsWith("hub_") || Path.GetFileName(f).StartsWith("ls_")))
+                    {
+                        try
+                        {
+                            string text;
+                            using (var fs = new FileStream(f, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+                            using (var sr = new StreamReader(fs)) text = sr.ReadToEnd();
+                            using var doc = JsonDocument.Parse(text);
+                            var r = doc.RootElement;
+                            string tok = r.TryGetProperty("csrfToken", out var t) && t.ValueKind == JsonValueKind.String ? t.GetString() : null;
+                            if (string.IsNullOrWhiteSpace(tok) || tok.Any(char.IsControl)) continue;
+                            var ps = new List<int>();
+                            foreach (var k in new[] { "httpsPort", "httpPort" })
+                                if (r.TryGetProperty(k, out var pv) && pv.TryGetInt32(out int port) && port > 0) ps.Add(port);
+                            int fpid = r.TryGetProperty("pid", out var pp) && pp.TryGetInt32(out int pidv) ? pidv : 0;
+                            found.Add((tok, ps, pid != 0 && fpid == pid, File.GetLastWriteTimeUtc(f)));
+                        }
+                        catch { }
+                    }
+                }
+            }
+            catch (Exception ex) { Log.Write("Antigravity: 讀 daemon 檔失敗 " + ex.Message); }
+            var best = found.OrderByDescending(x => x.pidMatch).ThenByDescending(x => x.time).FirstOrDefault();
+            return (best.token, best.ports ?? new List<int>());
+        }
+
         /// <summary>找所有 Antigravity 的 language_server 程序；desc 是給記錄檔看的說明（只有參數名稱，不含 token 值）</summary>
         private static async Task<List<(string token, List<int> ports, int extPort, string extToken, string desc)>> FindAntigravityServers()
         {
             // 程式名稱依版本可能是 language_server.exe、language_server_windows_x64.exe 或 language-server.exe
             const string script =
                 "$ps = @(Get-CimInstance Win32_Process -Filter \"Name LIKE 'language%server%'\" | Where-Object { $_.CommandLine -match 'antigravity' }); " +
-                "$out = @($ps | ForEach-Object { [pscustomobject]@{ name = $_.Name; cmd = $_.CommandLine; " +
+                "$out = @($ps | ForEach-Object { [pscustomobject]@{ name = $_.Name; pid = $_.ProcessId; cmd = $_.CommandLine; " +
                 "ports = @(Get-NetTCPConnection -State Listen -OwningProcess $_.ProcessId -ErrorAction SilentlyContinue | Select-Object -ExpandProperty LocalPort -Unique) } }); " +
                 "ConvertTo-Json -InputObject $out -Compress -Depth 4";
             var list = new List<(string token, List<int> ports, int extPort, string extToken, string desc)>();
@@ -1243,6 +1284,7 @@ namespace IslandBar.Services
                 foreach (var it in items)
                 {
                     string cmd = it.TryGetProperty("cmd", out var c) && c.ValueKind == JsonValueKind.String ? c.GetString() ?? "" : "";
+                    int pid = it.TryGetProperty("pid", out var pe) && pe.TryGetInt32(out int pv) ? pv : 0;
                     string name = it.TryGetProperty("name", out var n) && n.ValueKind == JsonValueKind.String ? n.GetString() : "?";
                     string Arg(string flag)
                     {
@@ -1260,7 +1302,19 @@ namespace IslandBar.Services
                     var flags = Regex.Matches(cmd, @"(?:^|\s)--([A-Za-z0-9_\-]+)").Select(m => m.Groups[1].Value).Distinct().ToList();
                     string dataDir = Arg("app_data_dir");
                     string desc = $"{name} 連接埠[{string.Join(",", ports)}] 參數[{string.Join(" ", flags)}]" + (dataDir != null ? $" app_data_dir={dataDir}" : "");
-                    list.Add((Arg("csrf_token"), ports, extPort, Arg("extension_server_csrf_token"), desc));
+                    string token = Arg("csrf_token");
+                    // Antigravity 2.34 起 token 不放在命令列了：改寫在 %USERPROFILE%\.gemini\<app_data_dir>\daemon\hub_*.json
+                    if (token == null)
+                    {
+                        var d = DaemonInfo(dataDir ?? "antigravity", pid);
+                        if (d.token != null)
+                        {
+                            token = d.token;
+                            foreach (int dp in d.ports) if (!ports.Contains(dp)) ports.Insert(0, dp);
+                            desc += "（token 從 daemon 檔讀到）";
+                        }
+                    }
+                    list.Add((token, ports, extPort, Arg("extension_server_csrf_token"), desc));
                 }
                 // 桌面版（不是 antigravity-ide）優先
                 list = list.OrderBy(x => x.desc.Contains("antigravity-ide") ? 1 : 0).ToList();
