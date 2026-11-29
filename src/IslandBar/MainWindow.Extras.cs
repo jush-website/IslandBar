@@ -690,7 +690,6 @@ namespace IslandBar
         public string FocusStatus => _focusPhase == FocusPhase.None ? null : (_focusPhase == FocusPhase.Focus ? "專注中 " : "休息 ") + Countdown(_timerRemaining);
 
         // 首頁用的資料
-        public SystemStats Stats => _stats;
         public string CityName => _settings?.City ?? "";
         public AppSettings Settings => _settings;
 
