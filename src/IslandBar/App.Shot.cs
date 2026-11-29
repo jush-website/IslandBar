@@ -6,6 +6,7 @@ using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
+using IslandBar.Services;
 
 namespace IslandBar
 {
@@ -115,6 +116,31 @@ namespace IslandBar
                     _hub.ShowPage("help");
                     await Task.Delay(800);
                     Save(_hub.CurrentContent, Path.Combine(dir, "hub-help.png"));
+                    // 首頁、目標與習慣、規劃（淺色毛玻璃）
+                    {
+                        var ps = PlannerStore.Instance;
+                        ps.AddExamples();
+                        var now = DateTime.Now;
+                        if (ps.Goals.Count > 2) { ps.SetDone(ps.Goals[0], now, 1); ps.SetDone(ps.Goals[2], now, 12); }
+                        foreach (var h in ps.Habits.Take(3)) for (int i = 1; i <= 4; i++) if (!ps.HabitDone(h, now.AddDays(-i))) ps.ToggleHabit(h, now.AddDays(-i));
+                        if (ps.Habits.Count > 0 && !ps.HabitDone(ps.Habits[0], now)) ps.ToggleHabit(ps.Habits[0], now);
+                        if (!ps.BlocksOn(now).Any())
+                        {
+                            ps.AddBlock(new PlanBlock { Title = "寫報告", Start = now.Date.AddHours(9), End = now.Date.AddHours(11), Color = "green" });
+                            ps.AddBlock(new PlanBlock { Title = "午餐", Start = now.Date.AddHours(12), End = now.Date.AddHours(13), Color = "orange" });
+                            ps.AddBlock(new PlanBlock { Title = "健身房", Start = now.Date.AddHours(18.5), End = now.Date.AddHours(19.5), Color = "purple" });
+                            ps.AddBlock(new PlanBlock { Title = "讀書會", Start = now.Date.AddDays(1).AddHours(14), End = now.Date.AddDays(1).AddHours(16), Color = "blue" });
+                        }
+                    }
+                    foreach (var pg in new[] { "home", "goals", "planner" })
+                    {
+                        _hub.ShowPage(pg);
+                        await Task.Delay(1200);
+                        Save((Visual)_hub.Content, Path.Combine(dir, "hub-" + pg + ".png"));
+                    }
+                    _hub.ShowPage("chat");
+                    await Task.Delay(800);
+                    Save((Visual)_hub.Content, Path.Combine(dir, "hub-chat-glass.png"));
                     _hub.Close();
                     asst.ClearHistory();
                     File.WriteAllText(Path.Combine(dir, "voice-rules.txt"), string.Join("\n", RuleSamples()));

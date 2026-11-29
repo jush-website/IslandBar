@@ -2,6 +2,7 @@ using System;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
@@ -29,7 +30,7 @@ namespace IslandBar
         private TextBlock _brainText;
         private Border _brainDot;
         private StackPanel _remList;
-        private string _page = "chat";
+        private string _page = "home";
         private readonly DispatcherTimer _remTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
 
         // 設定模式
@@ -68,9 +69,10 @@ namespace IslandBar
             _chatMode.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(210) });
             _chatMode.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             _chatMode.Children.Add(BuildSide());
-            _content.Background = Bg;
+            _content.Background = Brushes.Transparent;
             Grid.SetColumn(_content, 1);
             _chatMode.Children.Add(_content);
+            _root.Children.Add(Glass.Background());   // 淺色毛玻璃的底：模糊的桌布
             _root.Children.Add(_chatMode);
             Content = _root;
 
@@ -92,7 +94,7 @@ namespace IslandBar
                 }
                 _remTimer.Stop();
             };
-            ShowPage("chat");
+            ShowPage("home");
             _ = RefreshBrainAsync();
         }
 
@@ -165,11 +167,11 @@ namespace IslandBar
             var dock = new DockPanel { LastChildFill = true };
             var top = new StackPanel { Margin = new Thickness(14, 18, 14, 0) };
             var brand = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(6, 0, 0, 18) };
-            var logo = new Border { Width = 30, Height = 30, CornerRadius = new CornerRadius(15), Background = Accent, Margin = new Thickness(0, 0, 10, 0), Child = Glyph("", 14, Bg) };
+            var logo = new Border { Width = 30, Height = 30, CornerRadius = new CornerRadius(15), Background = Glass.AccentFill, Margin = new Thickness(0, 0, 10, 0), Child = Glyph("", 14, Brushes.White) };
             brand.Children.Add(logo);
             var bt = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-            bt.Children.Add(new TextBlock { Text = "IslandBar 助理", FontSize = 15, FontWeight = FontWeights.SemiBold });
-            bt.Children.Add(new TextBlock { Text = "本機語音・不用雲端", FontSize = 11, Foreground = Dim });
+            bt.Children.Add(new TextBlock { Text = "IslandBar", FontSize = 15, FontWeight = FontWeights.SemiBold });
+            bt.Children.Add(new TextBlock { Text = "我的每一天", FontSize = 11, Foreground = Glass.Sub });
             brand.Children.Add(bt);
             top.Children.Add(brand);
             top.Children.Add(_nav);
@@ -180,27 +182,27 @@ namespace IslandBar
             var brainBox = new Border { CornerRadius = new CornerRadius(10), Padding = new Thickness(10, 8, 10, 8), Cursor = Cursors.Hand, Background = Brushes.Transparent, ToolTip = "AI 大腦設定" };
             var brainSp = new StackPanel();
             var brainRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 4) };
-            _brainDot = new Border { Width = 8, Height = 8, CornerRadius = new CornerRadius(4), Background = Dim, Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center };
+            _brainDot = new Border { Width = 8, Height = 8, CornerRadius = new CornerRadius(4), Background = Glass.Faint, Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center };
             brainRow.Children.Add(_brainDot);
-            brainRow.Children.Add(new TextBlock { Text = "AI 大腦", FontSize = 11.5, Foreground = Dim });
+            brainRow.Children.Add(new TextBlock { Text = "AI 大腦", FontSize = 11.5, Foreground = Glass.Sub });
             brainSp.Children.Add(brainRow);
             _brainText = new TextBlock { Text = "偵測中…", FontSize = 12, TextWrapping = TextWrapping.Wrap };
             brainSp.Children.Add(_brainText);
-            brainSp.Children.Add(new TextBlock { Text = "按住「" + PushToTalkKey.KeyName(_s.AssistantKey) + "」說話", FontSize = 11.5, Foreground = Dim, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0) });
+            brainSp.Children.Add(new TextBlock { Text = "按住「" + PushToTalkKey.KeyName(_s.AssistantKey) + "」說話", FontSize = 11.5, Foreground = Glass.Sub, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0) });
             brainBox.Child = brainSp;
-            brainBox.MouseEnter += (s, e) => brainBox.Background = Hover;
+            brainBox.MouseEnter += (s, e) => brainBox.Background = Glass.SoftBg;
             brainBox.MouseLeave += (s, e) => brainBox.Background = Brushes.Transparent;
             brainBox.MouseLeftButtonUp += (s, e) => ShowSettings("ai", "AI 大腦");
             bottom.Children.Add(brainBox);
 
             // 齒輪：展開成完整設定
-            var gear = new Border { CornerRadius = new CornerRadius(10), Padding = new Thickness(12, 10, 12, 10), Margin = new Thickness(0, 8, 0, 0), Background = Card, Cursor = Cursors.Hand };
+            var gear = new Border { CornerRadius = new CornerRadius(10), Padding = new Thickness(12, 10, 12, 10), Margin = new Thickness(0, 8, 0, 0), Background = Glass.SoftBg, Cursor = Cursors.Hand };
             var gsp = new StackPanel { Orientation = Orientation.Horizontal };
             gsp.Children.Add(new TextBlock { Text = "", FontFamily = Icons, FontSize = 15, Width = 28, VerticalAlignment = VerticalAlignment.Center });
             gsp.Children.Add(new TextBlock { Text = "設定", VerticalAlignment = VerticalAlignment.Center, FontWeight = FontWeights.SemiBold });
             gear.Child = gsp;
-            gear.MouseEnter += (s, e) => gear.Background = Card2;
-            gear.MouseLeave += (s, e) => gear.Background = Card;
+            gear.MouseEnter += (s, e) => gear.Background = Glass.HoverBg;
+            gear.MouseLeave += (s, e) => gear.Background = Glass.SoftBg;
             gear.MouseLeftButtonUp += (s, e) => ShowSettings();
             bottom.Children.Add(gear);
             DockPanel.SetDock(bottom, Dock.Bottom);
@@ -208,7 +210,9 @@ namespace IslandBar
             dock.Children.Add(bottom);
             dock.Children.Add(top);
             dock.Children.Add(new Border());
-            return new Border { Background = Side, Child = dock };
+            var side = new Border { Background = Glass.F(0x8C, 0xFF, 0xFF, 0xFF), BorderBrush = Glass.CardBorder, BorderThickness = new Thickness(0, 0, 1, 0), Child = dock };
+            TextElement.SetForeground(side, Glass.Text);
+            return side;
         }
 
         private void BuildNav()
@@ -216,20 +220,23 @@ namespace IslandBar
             _nav.Children.Clear();
             foreach (var (id, glyph, title) in new[]
             {
+                ("home", "\uE80F", "首頁"),
                 ("chat", "", "對話"),
+                ("goals", "\uE73A", "目標與習慣"),
+                ("planner", "\uE787", "規劃"),
                 ("reminders", "", "提醒與計時"),
                 ("help", "", "能說什麼")
             })
             {
                 bool on = id == _page;
                 var sp = new StackPanel { Orientation = Orientation.Horizontal };
-                sp.Children.Add(new TextBlock { Text = glyph, FontFamily = Icons, FontSize = 14, Width = 28, VerticalAlignment = VerticalAlignment.Center, Foreground = on ? Accent : Brushes.White });
-                sp.Children.Add(new TextBlock { Text = title, VerticalAlignment = VerticalAlignment.Center });
+                sp.Children.Add(new TextBlock { Text = glyph, FontFamily = Icons, FontSize = 14, Width = 28, VerticalAlignment = VerticalAlignment.Center, Foreground = on ? Glass.AccentText : Glass.Sub });
+                sp.Children.Add(new TextBlock { Text = title, VerticalAlignment = VerticalAlignment.Center, FontWeight = on ? FontWeights.SemiBold : FontWeights.Normal });
                 if (id == "reminders" && _a != null && _a.Reminders.Count > 0)
-                    sp.Children.Add(new Border { Background = Accent, CornerRadius = new CornerRadius(8), Padding = new Thickness(6, 0, 6, 1), Margin = new Thickness(8, 0, 0, 0), Child = new TextBlock { Text = _a.Reminders.Count.ToString(), FontSize = 11, Foreground = Bg, FontWeight = FontWeights.SemiBold } });
-                var b = new Border { Child = sp, Padding = new Thickness(12, 9, 12, 9), CornerRadius = new CornerRadius(10), Margin = new Thickness(0, 1, 0, 1), Background = on ? Card : Brushes.Transparent, Cursor = Cursors.Hand };
+                    sp.Children.Add(new Border { Background = Glass.AccentFill, CornerRadius = new CornerRadius(8), Padding = new Thickness(6, 0, 6, 1), Margin = new Thickness(8, 0, 0, 0), Child = new TextBlock { Text = _a.Reminders.Count.ToString(), FontSize = 11, Foreground = Brushes.White, FontWeight = FontWeights.SemiBold } });
+                var b = new Border { Child = sp, Padding = new Thickness(12, 9, 12, 9), CornerRadius = new CornerRadius(10), Margin = new Thickness(0, 1, 0, 1), Background = on ? Glass.CardBg : Brushes.Transparent, Cursor = Cursors.Hand };
                 string pid = id;
-                b.MouseEnter += (s, e) => { if (pid != _page) b.Background = Hover; };
+                b.MouseEnter += (s, e) => { if (pid != _page) b.Background = Glass.SoftBg; };
                 b.MouseLeave += (s, e) => { if (pid != _page) b.Background = Brushes.Transparent; };
                 b.MouseLeftButtonUp += (s, e) => ShowPage(pid);
                 _nav.Children.Add(b);
@@ -244,7 +251,7 @@ namespace IslandBar
                 string label = await _a.Brain.DescribeAsync(default);
                 _brainText.Text = label;
                 bool ok = !label.Contains("找不到") && !label.Contains("沒有") && !label.Contains("關閉");
-                _brainDot.Background = ok ? Accent : Warn;
+                _brainDot.Background = ok ? Glass.AccentFill : Glass.Warn;
             }
             catch { _brainText.Text = "—"; }
         }
@@ -258,12 +265,30 @@ namespace IslandBar
             _chatPanel = null;
             _content.Children.Clear();
             _remList = null;
+            var w = _host.Window;
             switch (id)
             {
-                case "reminders": _content.Children.Add(BuildReminders()); break;
-                case "help": _content.Children.Add(BuildHelp()); break;
-                default: _page = "chat"; _content.Children.Add(BuildChat()); break;
+                case "home": _content.Children.Add(new HomePage(w, _a, ShowPage)); break;
+                case "goals": _content.Children.Add(new GoalsPage()); break;
+                case "planner": _content.Children.Add(new PlannerPage(w, _a)); break;
+                case "reminders": _content.Children.Add(DarkCard(BuildReminders())); break;
+                case "help": _content.Children.Add(DarkCard(BuildHelp())); break;
+                default: _page = "chat"; _content.Children.Add(DarkCard(BuildChat())); break;
             }
+        }
+
+        /// <summary>對話、提醒、能說什麼維持深色：放在一張深色圓角卡片裡，浮在毛玻璃背景上</summary>
+        private static UIElement DarkCard(UIElement child)
+        {
+            // 陰影放在另一層（效果直接加在內容上會讓字變糊）
+            var g = new Grid { Margin = new Thickness(14) };
+            g.Children.Add(new Border
+            {
+                Background = Bg, CornerRadius = new CornerRadius(16),
+                Effect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 24, ShadowDepth = 4, Opacity = 0.18, Color = Colors.Black }
+            });
+            g.Children.Add(new Border { Background = Bg, CornerRadius = new CornerRadius(16), Child = child });
+            return g;
         }
 
         // ================================================================

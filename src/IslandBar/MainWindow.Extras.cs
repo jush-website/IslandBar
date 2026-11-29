@@ -686,6 +686,14 @@ namespace IslandBar
 
         public bool FocusRunning => _focusPhase != FocusPhase.None;
 
+        /// <summary>首頁用：「專注中 12:34」「休息 03:00」，沒在跑就是 null</summary>
+        public string FocusStatus => _focusPhase == FocusPhase.None ? null : (_focusPhase == FocusPhase.Focus ? "專注中 " : "休息 ") + Countdown(_timerRemaining);
+
+        // 首頁用的資料
+        public SystemStats Stats => _stats;
+        public string CityName => _settings?.City ?? "";
+        public AppSettings Settings => _settings;
+
         public void ToggleFocus()
         {
             if (_focusPhase != FocusPhase.None) StopFocus();
