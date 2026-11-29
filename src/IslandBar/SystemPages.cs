@@ -668,7 +668,7 @@ namespace IslandBar
                     entries.Add((ev.Start, ev.End, ev.Summary, "blue", null));
                 foreach (var b in store.BlocksOn(d)) entries.Add((b.Start, b.End, b.Title, b.Color, b));
                 foreach (var r in (_a?.Reminders ?? new List<Reminder>()).Where(r => r.Due.Date == d))
-                    entries.Add((r.Due, r.Due.AddMinutes(15), "⏰ " + (r.IsTimer ? "計時" : r.Text), "orange", null));
+                    entries.Add((r.Due, r.Due.AddMinutes(20), "提醒：" + (r.IsTimer ? "計時" : r.Text), "orange", null));
                 // 重疊的並排
                 var placed = new List<(double top, double bottom, int lane)>();
                 foreach (var en in entries.OrderBy(x => x.s))
@@ -676,7 +676,7 @@ namespace IslandBar
                     double top = Math.Max(0, (en.s - d.AddHours(StartHour)).TotalHours * hourH);
                     double bottom = Math.Min((EndHour - StartHour) * hourH, (en.e - d.AddHours(StartHour)).TotalHours * hourH);
                     if (bottom <= 0 || top >= (EndHour - StartHour) * hourH) continue;
-                    bottom = Math.Max(bottom, top + 18);
+                    bottom = Math.Max(bottom, top + 24);
                     int lane = 0;
                     while (placed.Any(p => p.lane == lane && p.top < bottom && p.bottom > top)) lane++;
                     placed.Add((top, bottom, lane));
