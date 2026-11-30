@@ -262,7 +262,7 @@ namespace IslandBar
             FabBar.Margin = new Thickness(x, y, 0, 0);
             FabBar.Visibility = Visibility.Visible;
             ChatFabRing.Opacity = _chatDock != null ? 1 : 0;
-            ChatFabGlyph.Foreground = _chatDock != null ? (Brush)FindResource("Accent") : Brushes.White;
+            ChatFabGlyph.Foreground = _chatDock != null ? (Brush)FindResource("Accent") : Ink();
         }
 
         /// <summary>收進邊緣的動畫：對話按鈕跟著一起動</summary>

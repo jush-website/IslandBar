@@ -152,7 +152,7 @@ namespace IslandBar
             var tb = new TextBlock { Text = text, FontSize = glyph ? 9 : 10, Foreground = Res("Secondary"), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
             if (glyph) tb.FontFamily = (FontFamily)FindResource("IconFont");
             var b = new Border { Child = tb, Width = glyph ? 20 : 24, Height = 20, CornerRadius = new CornerRadius(6), Margin = new Thickness(2, 0, 0, 0), Background = Brushes.Transparent, Cursor = Cursors.Hand, ToolTip = tip };
-            b.MouseEnter += (s, e) => { b.Background = new SolidColorBrush(Color.FromArgb(0x26, 0xFF, 0xFF, 0xFF)); tb.Foreground = Brushes.White; };
+            b.MouseEnter += (s, e) => { b.Background = Ink(0x26); tb.Foreground = Ink(); };
             b.MouseLeave += (s, e) => { b.Background = Brushes.Transparent; tb.Foreground = Res("Secondary"); };
             b.MouseLeftButtonUp += (s, e) => { e.Handled = true; click(); };
             return b;

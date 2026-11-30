@@ -14,7 +14,7 @@
         SnapsToDevicePixels="True"
         TextOptions.TextFormattingMode="Display"
         FontFamily="Segoe UI Variable Text, Segoe UI, Microsoft JhengHei UI"
-        Foreground="White">
+        Foreground="{DynamicResource InkFF}">
 
     <Window.Resources>
         <FontFamily x:Key="IconFont">Segoe Fluent Icons, Segoe MDL2 Assets</FontFamily>
@@ -23,10 +23,26 @@
         <SolidColorBrush x:Key="Tertiary" Color="#66FFFFFF" />
         <SolidColorBrush x:Key="TileBg" Color="#14FFFFFF" />
         <SolidColorBrush x:Key="TrackBg" Color="#26FFFFFF" />
+        <!-- 文字／線條的顏色（「墨水」）：深色風格是白色、淺色風格是深色；換風格時程式會換掉 -->
+        <SolidColorBrush x:Key="Ink14" Color="#14FFFFFF" />
+        <SolidColorBrush x:Key="Ink1F" Color="#1FFFFFFF" />
+        <SolidColorBrush x:Key="Ink22" Color="#22FFFFFF" />
+        <SolidColorBrush x:Key="Ink24" Color="#24FFFFFF" />
+        <SolidColorBrush x:Key="Ink26" Color="#26FFFFFF" />
+        <SolidColorBrush x:Key="Ink2A" Color="#2AFFFFFF" />
+        <SolidColorBrush x:Key="Ink38" Color="#38FFFFFF" />
+        <SolidColorBrush x:Key="Ink40" Color="#40FFFFFF" />
+        <SolidColorBrush x:Key="Ink80" Color="#80FFFFFF" />
+        <SolidColorBrush x:Key="InkA6" Color="#A6FFFFFF" />
+        <SolidColorBrush x:Key="InkE6" Color="#E6FFFFFF" />
+        <SolidColorBrush x:Key="InkEB" Color="#EBFFFFFF" />
+        <SolidColorBrush x:Key="InkFF" Color="#FFFFFFFF" />
+        <SolidColorBrush x:Key="InkInverse" Color="Black" />
+        <SolidColorBrush x:Key="OnAccentInk" Color="#0B1F1C" />
 
         <!-- 透明圓角按鈕 -->
         <Style x:Key="IconButton" TargetType="Button">
-            <Setter Property="Foreground" Value="White" />
+            <Setter Property="Foreground" Value="{DynamicResource InkFF}" />
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="Focusable" Value="False" />
@@ -41,10 +57,10 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#22FFFFFF" />
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Ink22}" />
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#38FFFFFF" />
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Ink38}" />
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -54,8 +70,8 @@
 
         <!-- 方塊按鈕（快速設定） -->
         <Style x:Key="TileButton" TargetType="Button">
-            <Setter Property="Foreground" Value="White" />
-            <Setter Property="Background" Value="{StaticResource TileBg}" />
+            <Setter Property="Foreground" Value="{DynamicResource InkFF}" />
+            <Setter Property="Background" Value="{DynamicResource TileBg}" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="Focusable" Value="False" />
             <Setter Property="Margin" Value="4" />
@@ -80,8 +96,8 @@
 
         <!-- 實心強調按鈕 -->
         <Style x:Key="AccentButton" TargetType="Button">
-            <Setter Property="Foreground" Value="#0B1F1C" />
-            <Setter Property="Background" Value="{StaticResource Accent}" />
+            <Setter Property="Foreground" Value="{DynamicResource OnAccentInk}" />
+            <Setter Property="Background" Value="{DynamicResource Accent}" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="Focusable" Value="False" />
             <Setter Property="FontWeight" Value="SemiBold" />
@@ -107,7 +123,7 @@
 
         <!-- 分頁切換 -->
         <Style x:Key="TabButton" TargetType="RadioButton">
-            <Setter Property="Foreground" Value="#80FFFFFF" />
+            <Setter Property="Foreground" Value="{DynamicResource Ink80}" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="Focusable" Value="False" />
             <Setter Property="Width" Value="30" />
@@ -123,11 +139,11 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#14FFFFFF" />
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Ink14}" />
                             </Trigger>
                             <Trigger Property="IsChecked" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#2AFFFFFF" />
-                                <Setter Property="Foreground" Value="White" />
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Ink2A}" />
+                                <Setter Property="Foreground" Value="{DynamicResource InkFF}" />
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -137,7 +153,7 @@
 
         <!-- 文字小分頁（天氣：預報 / 雷達） -->
         <Style x:Key="PillButton" TargetType="RadioButton">
-            <Setter Property="Foreground" Value="#A6FFFFFF" />
+            <Setter Property="Foreground" Value="{DynamicResource InkA6}" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="Focusable" Value="False" />
             <Setter Property="FontSize" Value="12" />
@@ -145,16 +161,16 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="RadioButton">
-                        <Border x:Name="Bd" Background="#14FFFFFF" CornerRadius="9" Padding="10,3">
+                        <Border x:Name="Bd" Background="{DynamicResource Ink14}" CornerRadius="9" Padding="10,3">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#24FFFFFF" />
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Ink24}" />
                             </Trigger>
                             <Trigger Property="IsChecked" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#40FFFFFF" />
-                                <Setter Property="Foreground" Value="White" />
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Ink40}" />
+                                <Setter Property="Foreground" Value="{DynamicResource InkFF}" />
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -163,7 +179,7 @@
         </Style>
 
         <Style x:Key="PillAction" TargetType="Button">
-            <Setter Property="Foreground" Value="White" />
+            <Setter Property="Foreground" Value="{DynamicResource InkFF}" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="Focusable" Value="False" />
             <Setter Property="FontSize" Value="12" />
@@ -192,7 +208,7 @@
                 <Setter.Value>
                     <ControlTemplate TargetType="RepeatButton">
                         <Grid Background="Transparent">
-                            <Border Height="4" CornerRadius="2" Background="{StaticResource Accent}" VerticalAlignment="Center" />
+                            <Border Height="4" CornerRadius="2" Background="{DynamicResource Accent}" VerticalAlignment="Center" />
                         </Grid>
                     </ControlTemplate>
                 </Setter.Value>
@@ -218,7 +234,7 @@
                 <Setter.Value>
                     <ControlTemplate TargetType="Slider">
                         <Grid Height="22" Background="Transparent">
-                            <Border Height="4" CornerRadius="2" Background="{StaticResource TrackBg}" VerticalAlignment="Center" />
+                            <Border Height="4" CornerRadius="2" Background="{DynamicResource TrackBg}" VerticalAlignment="Center" />
                             <Track x:Name="PART_Track">
                                 <Track.DecreaseRepeatButton>
                                     <RepeatButton Command="Slider.DecreaseLarge" Style="{StaticResource SliderFillButton}" />
@@ -230,7 +246,7 @@
                                     <Thumb Width="14" Height="14" Focusable="False">
                                         <Thumb.Template>
                                             <ControlTemplate TargetType="Thumb">
-                                                <Ellipse Fill="White" />
+                                                <Ellipse Fill="{DynamicResource InkFF}" />
                                             </ControlTemplate>
                                         </Thumb.Template>
                                     </Thumb>
@@ -249,7 +265,7 @@
         </Style>
 
         <Style x:Key="SubTab" TargetType="RadioButton">
-            <Setter Property="Foreground" Value="{StaticResource Secondary}" />
+            <Setter Property="Foreground" Value="{DynamicResource Secondary}" />
             <Setter Property="FontSize" Value="11" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="Focusable" Value="False" />
@@ -262,11 +278,11 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#14FFFFFF" />
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Ink14}" />
                             </Trigger>
                             <Trigger Property="IsChecked" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#26FFFFFF" />
-                                <Setter Property="Foreground" Value="White" />
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Ink26}" />
+                                <Setter Property="Foreground" Value="{DynamicResource InkFF}" />
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -274,14 +290,14 @@
             </Setter>
         </Style>
         <Style x:Key="StatTile" TargetType="Border">
-            <Setter Property="Background" Value="{StaticResource TileBg}" />
+            <Setter Property="Background" Value="{DynamicResource TileBg}" />
             <Setter Property="CornerRadius" Value="12" />
             <Setter Property="Margin" Value="4" />
             <Setter Property="Padding" Value="10,8,10,9" />
         </Style>
         <Style x:Key="StatLabel" TargetType="TextBlock">
             <Setter Property="FontSize" Value="11" />
-            <Setter Property="Foreground" Value="{StaticResource Secondary}" />
+            <Setter Property="Foreground" Value="{DynamicResource Secondary}" />
             <Setter Property="VerticalAlignment" Value="Center" />
             <Setter Property="Margin" Value="6,0,0,0" />
         </Style>
@@ -337,30 +353,30 @@
                     <!-- 有媒體：封面（跳動條疊在封面上）＋ 歌名 ＋ 額度點點 -->
                     <StackPanel x:Name="CompactMedia" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center"
                                 Visibility="Collapsed">
-                        <Border x:Name="CompactArt" Width="22" Height="22" CornerRadius="6" Background="#26FFFFFF"
+                        <Border x:Name="CompactArt" Width="22" Height="22" CornerRadius="6" Background="{DynamicResource Ink26}"
                                 VerticalAlignment="Center">
                             <Grid>
                                 <TextBlock x:Name="CompactArtPlaceholder" Style="{StaticResource Glyph}" Text="&#xE8D6;" FontSize="11" />
                                 <Border x:Name="CompactEqScrim" CornerRadius="6" Background="#80000000" Visibility="Collapsed" IsHitTestVisible="False" />
                                 <StackPanel x:Name="EqBars" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center"
                                             Height="12" Visibility="Collapsed" IsHitTestVisible="False">
-                                    <Rectangle Width="2.5" Height="12" RadiusX="1.25" RadiusY="1.25" Fill="{StaticResource Accent}" Margin="0.75,0" RenderTransformOrigin="0.5,1">
+                                    <Rectangle Width="2.5" Height="12" RadiusX="1.25" RadiusY="1.25" Fill="{DynamicResource Accent}" Margin="0.75,0" RenderTransformOrigin="0.5,1">
                                         <Rectangle.RenderTransform><ScaleTransform ScaleY="0.3" /></Rectangle.RenderTransform>
                                     </Rectangle>
-                                    <Rectangle Width="2.5" Height="12" RadiusX="1.25" RadiusY="1.25" Fill="{StaticResource Accent}" Margin="0.75,0" RenderTransformOrigin="0.5,1">
+                                    <Rectangle Width="2.5" Height="12" RadiusX="1.25" RadiusY="1.25" Fill="{DynamicResource Accent}" Margin="0.75,0" RenderTransformOrigin="0.5,1">
                                         <Rectangle.RenderTransform><ScaleTransform ScaleY="0.3" /></Rectangle.RenderTransform>
                                     </Rectangle>
-                                    <Rectangle Width="2.5" Height="12" RadiusX="1.25" RadiusY="1.25" Fill="{StaticResource Accent}" Margin="0.75,0" RenderTransformOrigin="0.5,1">
+                                    <Rectangle Width="2.5" Height="12" RadiusX="1.25" RadiusY="1.25" Fill="{DynamicResource Accent}" Margin="0.75,0" RenderTransformOrigin="0.5,1">
                                         <Rectangle.RenderTransform><ScaleTransform ScaleY="0.3" /></Rectangle.RenderTransform>
                                     </Rectangle>
-                                    <Rectangle Width="2.5" Height="12" RadiusX="1.25" RadiusY="1.25" Fill="{StaticResource Accent}" Margin="0.75,0" RenderTransformOrigin="0.5,1">
+                                    <Rectangle Width="2.5" Height="12" RadiusX="1.25" RadiusY="1.25" Fill="{DynamicResource Accent}" Margin="0.75,0" RenderTransformOrigin="0.5,1">
                                         <Rectangle.RenderTransform><ScaleTransform ScaleY="0.3" /></Rectangle.RenderTransform>
                                     </Rectangle>
                                     </StackPanel>
                             </Grid>
                         </Border>
                         <TextBlock x:Name="CompactTitle" Width="140" Text="" FontSize="12" Margin="10,0,0,0"
-                                   VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Foreground="#E6FFFFFF" />
+                                   VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource InkE6}" />
                         <TextBlock x:Name="CompactPairMedia" Text="" FontSize="11" FontWeight="SemiBold" Foreground="#FF9F0A"
                                    Margin="10,0,0,0" VerticalAlignment="Center" MaxWidth="170" TextTrimming="CharacterEllipsis" Visibility="Collapsed" />
                         <TextBlock x:Name="CompactStatusMedia" FontSize="11" FontWeight="SemiBold"
@@ -375,25 +391,25 @@
                     <StackPanel x:Name="SideIdle" HorizontalAlignment="Center">
                         <TextBlock x:Name="SideClockH" Text="23" FontSize="14" FontWeight="SemiBold" HorizontalAlignment="Center" />
                         <TextBlock x:Name="SideClockM" Text="44" FontSize="14" FontWeight="SemiBold" HorizontalAlignment="Center"
-                                   Foreground="{StaticResource Secondary}" />
+                                   Foreground="{DynamicResource Secondary}" />
                     </StackPanel>
-                    <Border x:Name="SideArt" Width="26" Height="26" CornerRadius="7" Background="#26FFFFFF" HorizontalAlignment="Center"
+                    <Border x:Name="SideArt" Width="26" Height="26" CornerRadius="7" Background="{DynamicResource Ink26}" HorizontalAlignment="Center"
                             Visibility="Collapsed">
                         <Grid>
                             <TextBlock x:Name="SideArtPlaceholder" Style="{StaticResource Glyph}" Text="&#xE8D6;" FontSize="12" />
                             <Border x:Name="SideEqScrim" CornerRadius="7" Background="#80000000" Visibility="Collapsed" IsHitTestVisible="False" />
                             <StackPanel x:Name="SideEqBars" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center"
                                             Height="14" Visibility="Collapsed" IsHitTestVisible="False">
-                                    <Rectangle Width="2.5" Height="14" RadiusX="1.25" RadiusY="1.25" Fill="{StaticResource Accent}" Margin="0.75,0" RenderTransformOrigin="0.5,1">
+                                    <Rectangle Width="2.5" Height="14" RadiusX="1.25" RadiusY="1.25" Fill="{DynamicResource Accent}" Margin="0.75,0" RenderTransformOrigin="0.5,1">
                                         <Rectangle.RenderTransform><ScaleTransform ScaleY="0.3" /></Rectangle.RenderTransform>
                                     </Rectangle>
-                                    <Rectangle Width="2.5" Height="14" RadiusX="1.25" RadiusY="1.25" Fill="{StaticResource Accent}" Margin="0.75,0" RenderTransformOrigin="0.5,1">
+                                    <Rectangle Width="2.5" Height="14" RadiusX="1.25" RadiusY="1.25" Fill="{DynamicResource Accent}" Margin="0.75,0" RenderTransformOrigin="0.5,1">
                                         <Rectangle.RenderTransform><ScaleTransform ScaleY="0.3" /></Rectangle.RenderTransform>
                                     </Rectangle>
-                                    <Rectangle Width="2.5" Height="14" RadiusX="1.25" RadiusY="1.25" Fill="{StaticResource Accent}" Margin="0.75,0" RenderTransformOrigin="0.5,1">
+                                    <Rectangle Width="2.5" Height="14" RadiusX="1.25" RadiusY="1.25" Fill="{DynamicResource Accent}" Margin="0.75,0" RenderTransformOrigin="0.5,1">
                                         <Rectangle.RenderTransform><ScaleTransform ScaleY="0.3" /></Rectangle.RenderTransform>
                                     </Rectangle>
-                                    <Rectangle Width="2.5" Height="14" RadiusX="1.25" RadiusY="1.25" Fill="{StaticResource Accent}" Margin="0.75,0" RenderTransformOrigin="0.5,1">
+                                    <Rectangle Width="2.5" Height="14" RadiusX="1.25" RadiusY="1.25" Fill="{DynamicResource Accent}" Margin="0.75,0" RenderTransformOrigin="0.5,1">
                                         <Rectangle.RenderTransform><ScaleTransform ScaleY="0.3" /></Rectangle.RenderTransform>
                                     </Rectangle>
                                     </StackPanel>
@@ -413,8 +429,8 @@
                     </Grid.RowDefinitions>
                     <TextBlock x:Name="SideHudValue" Text="50" FontSize="11" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center" />
                     <Grid Grid.Row="1" Width="5" HorizontalAlignment="Center">
-                        <Border CornerRadius="2.5" Background="{StaticResource TrackBg}" />
-                        <Border CornerRadius="2.5" Background="White" RenderTransformOrigin="0.5,1">
+                        <Border CornerRadius="2.5" Background="{DynamicResource TrackBg}" />
+                        <Border CornerRadius="2.5" Background="{DynamicResource InkFF}" RenderTransformOrigin="0.5,1">
                             <Border.RenderTransform><ScaleTransform x:Name="SideHudBarScale" ScaleY="0.5" /></Border.RenderTransform>
                         </Border>
                     </Grid>
@@ -432,8 +448,8 @@
                         </Grid.ColumnDefinitions>
                         <TextBlock x:Name="HudGlyph" Style="{StaticResource Glyph}" Text="&#xE767;" FontSize="15" />
                         <Grid x:Name="HudBarHost" Grid.Column="1" Margin="10,0,10,0" VerticalAlignment="Center">
-                            <Border Height="5" CornerRadius="2.5" Background="{StaticResource TrackBg}" />
-                            <Border x:Name="HudBarFill" Height="5" CornerRadius="2.5" Background="White" RenderTransformOrigin="0,0.5">
+                            <Border Height="5" CornerRadius="2.5" Background="{DynamicResource TrackBg}" />
+                            <Border x:Name="HudBarFill" Height="5" CornerRadius="2.5" Background="{DynamicResource InkFF}" RenderTransformOrigin="0,0.5">
                                 <Border.RenderTransform><ScaleTransform x:Name="HudBarScale" ScaleX="0.5" /></Border.RenderTransform>
                             </Border>
                         </Grid>
@@ -457,7 +473,7 @@
                             <ColumnDefinition Width="24" />
                             <ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
-                        <Ellipse x:Name="VoicePulse" Width="26" Height="26" Fill="{StaticResource Accent}" Opacity="0"
+                        <Ellipse x:Name="VoicePulse" Width="26" Height="26" Fill="{DynamicResource Accent}" Opacity="0"
                                  HorizontalAlignment="Center" VerticalAlignment="Center" RenderTransformOrigin="0.5,0.5">
                             <Ellipse.RenderTransform><ScaleTransform x:Name="VoicePulseScale" ScaleX="1" ScaleY="1" /></Ellipse.RenderTransform>
                         </Ellipse>
@@ -466,11 +482,11 @@
                             <StackPanel x:Name="VoiceBars" Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Left" Height="22" />
                             <TextBlock x:Name="VoiceHeard" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center"
                                        TextTrimming="CharacterEllipsis" Margin="0,0,70,0" Visibility="Collapsed" />
-                            <TextBlock x:Name="VoiceStatus" FontSize="11.5" Foreground="{StaticResource Secondary}" VerticalAlignment="Center"
+                            <TextBlock x:Name="VoiceStatus" FontSize="11.5" Foreground="{DynamicResource Secondary}" VerticalAlignment="Center"
                                        HorizontalAlignment="Right" />
                         </Grid>
                         <TextBlock x:Name="VoiceReply" Grid.Row="1" Grid.ColumnSpan="2" FontSize="13" TextWrapping="Wrap"
-                                   LineHeight="19" TextTrimming="CharacterEllipsis" MaxHeight="76" Foreground="#EBFFFFFF"
+                                   LineHeight="19" TextTrimming="CharacterEllipsis" MaxHeight="76" Foreground="{DynamicResource InkEB}"
                                    Visibility="Collapsed" Margin="2,0,2,0" />
                     </Grid>
                 </Grid>
@@ -479,7 +495,7 @@
                 <!-- ================= 展開時左邊的 AI 額度欄 ================= -->
                 <Border x:Name="QuotaSide" Width="164" Height="226" Margin="16,12,0,0" Padding="11,9,11,8"
                         HorizontalAlignment="Left" VerticalAlignment="Top" CornerRadius="16"
-                        Background="{StaticResource TileBg}" Visibility="Collapsed">
+                        Background="{DynamicResource TileBg}" Visibility="Collapsed">
                     <Grid>
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto" />
@@ -504,7 +520,7 @@
                     <!-- 頂列：日期時間 + 分頁 -->
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                         <TextBlock x:Name="HeaderTime" Text="20:14" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center" />
-                        <TextBlock x:Name="HeaderDate" Text="10月22日 星期四" FontSize="12" Foreground="{StaticResource Secondary}"
+                        <TextBlock x:Name="HeaderDate" Text="10月22日 星期四" FontSize="12" Foreground="{DynamicResource Secondary}"
                                    Margin="10,1,0,0" VerticalAlignment="Center" />
                     </StackPanel>
                     <!-- 右邊 -6：齒輪圖示的右緣跟下面內容的右緣對齊（按鈕本身有留白） -->
@@ -523,7 +539,7 @@
                                      ToolTip="暫存的檔案" Checked="Tab_Checked" Visibility="Collapsed" />
                         <RadioButton x:Name="TabQuick" GroupName="Tabs" Style="{StaticResource TabButton}" Content="&#xE9E9;"
                                      ToolTip="快速設定" Checked="Tab_Checked" />
-                        <Border x:Name="TabSeparator" Width="1" Height="14" Background="{StaticResource TrackBg}" Margin="4,0,4,0" VerticalAlignment="Center" />
+                        <Border x:Name="TabSeparator" Width="1" Height="14" Background="{DynamicResource TrackBg}" Margin="4,0,4,0" VerticalAlignment="Center" />
                         <Border x:Name="PageSettingsBtn" Width="26" Height="26" CornerRadius="13" Cursor="Hand"
                                 ToolTip="這一頁的設定" MouseLeftButtonUp="PageSettings_Click">
                             <Border.Style>
@@ -531,12 +547,12 @@
                                     <Setter Property="Background" Value="Transparent" />
                                     <Style.Triggers>
                                         <Trigger Property="IsMouseOver" Value="True">
-                                            <Setter Property="Background" Value="#26FFFFFF" />
+                                            <Setter Property="Background" Value="{DynamicResource Ink26}" />
                                         </Trigger>
                                     </Style.Triggers>
                                 </Style>
                             </Border.Style>
-                            <TextBlock Style="{StaticResource Glyph}" Text="&#xE713;" FontSize="13" Foreground="{StaticResource Secondary}" />
+                            <TextBlock Style="{StaticResource Glyph}" Text="&#xE713;" FontSize="13" Foreground="{DynamicResource Secondary}" />
                         </Border>
                     </StackPanel>
 
@@ -550,29 +566,29 @@
                                 <ColumnDefinition Width="128" />
                                 <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
-                            <Border x:Name="MediaArt" Width="124" Height="124" CornerRadius="14" Background="#1FFFFFFF"
+                            <Border x:Name="MediaArt" Width="124" Height="124" CornerRadius="14" Background="{DynamicResource Ink1F}"
                                     HorizontalAlignment="Left" VerticalAlignment="Top" Margin="0,8,0,0">
                                 <TextBlock x:Name="MediaArtPlaceholder" Style="{StaticResource Glyph}" Text="&#xE8D6;" FontSize="34"
-                                           Foreground="{StaticResource Tertiary}" />
+                                           Foreground="{DynamicResource Tertiary}" />
                             </Border>
                             <StackPanel Grid.Column="1" Margin="16,6,0,0">
                                 <TextBlock x:Name="MediaTitle" Text="—" FontSize="17" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-                                <TextBlock x:Name="MediaArtist" Text="" FontSize="13" Foreground="{StaticResource Secondary}"
+                                <TextBlock x:Name="MediaArtist" Text="" FontSize="13" Foreground="{DynamicResource Secondary}"
                                            Margin="0,3,0,0" TextTrimming="CharacterEllipsis" />
-                                <TextBlock x:Name="MediaSource" Text="" FontSize="11" Foreground="{StaticResource Tertiary}" Margin="0,3,0,0" />
-                                <TextBlock x:Name="MediaLyric" Text="" FontSize="12.5" FontWeight="SemiBold" Foreground="{StaticResource Accent}" Margin="0,4,0,0"
+                                <TextBlock x:Name="MediaSource" Text="" FontSize="11" Foreground="{DynamicResource Tertiary}" Margin="0,3,0,0" />
+                                <TextBlock x:Name="MediaLyric" Text="" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource Accent}" Margin="0,4,0,0"
                                            TextTrimming="CharacterEllipsis" Visibility="Collapsed" />
 
                                 <Grid x:Name="MediaProgressHost" Margin="0,12,0,0" Height="10" Background="Transparent" Cursor="Hand"
                                       MouseLeftButtonDown="MediaProgress_MouseDown">
-                                    <Border Height="4" CornerRadius="2" Background="{StaticResource TrackBg}" VerticalAlignment="Center" />
-                                    <Border Height="4" CornerRadius="2" Background="White" VerticalAlignment="Center" RenderTransformOrigin="0,0.5">
+                                    <Border Height="4" CornerRadius="2" Background="{DynamicResource TrackBg}" VerticalAlignment="Center" />
+                                    <Border Height="4" CornerRadius="2" Background="{DynamicResource InkFF}" VerticalAlignment="Center" RenderTransformOrigin="0,0.5">
                                         <Border.RenderTransform><ScaleTransform x:Name="MediaProgressScale" ScaleX="0" /></Border.RenderTransform>
                                     </Border>
                                 </Grid>
                                 <Grid Margin="0,3,0,0">
-                                    <TextBlock x:Name="MediaPos" Text="0:00" FontSize="10" Foreground="{StaticResource Tertiary}" />
-                                    <TextBlock x:Name="MediaDur" Text="0:00" FontSize="10" Foreground="{StaticResource Tertiary}" HorizontalAlignment="Right" />
+                                    <TextBlock x:Name="MediaPos" Text="0:00" FontSize="10" Foreground="{DynamicResource Tertiary}" />
+                                    <TextBlock x:Name="MediaDur" Text="0:00" FontSize="10" Foreground="{DynamicResource Tertiary}" HorizontalAlignment="Right" />
                                 </Grid>
 
                                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,4,0,0">
@@ -583,7 +599,7 @@
                                             Cursor="Hand" Focusable="False">
                                         <Button.Template>
                                             <ControlTemplate TargetType="Button">
-                                                <Border x:Name="Bd" Background="White" CornerRadius="22">
+                                                <Border x:Name="Bd" Background="{DynamicResource InkFF}" CornerRadius="22">
                                                     <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
                                                 </Border>
                                                 <ControlTemplate.Triggers>
@@ -596,7 +612,7 @@
                                                 </ControlTemplate.Triggers>
                                             </ControlTemplate>
                                         </Button.Template>
-                                        <TextBlock x:Name="PlayPauseGlyph" Style="{StaticResource Glyph}" Text="&#xE768;" FontSize="17" Foreground="Black" />
+                                        <TextBlock x:Name="PlayPauseGlyph" Style="{StaticResource Glyph}" Text="&#xE768;" FontSize="17" Foreground="{DynamicResource InkInverse}" />
                                     </Button>
                                     <Button Style="{StaticResource IconButton}" Width="40" Height="40" Click="Next_Click" ToolTip="下一首">
                                         <TextBlock Style="{StaticResource Glyph}" Text="&#xE893;" FontSize="16" />
@@ -605,10 +621,10 @@
                             </StackPanel>
                         </Grid>
                         <StackPanel x:Name="NoMediaPanel" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed">
-                            <TextBlock Style="{StaticResource Glyph}" Text="&#xE8D6;" FontSize="30" Foreground="{StaticResource Tertiary}" />
-                            <TextBlock Text="目前沒有播放中的媒體" FontSize="13" Foreground="{StaticResource Secondary}" Margin="0,10,0,0"
+                            <TextBlock Style="{StaticResource Glyph}" Text="&#xE8D6;" FontSize="30" Foreground="{DynamicResource Tertiary}" />
+                            <TextBlock Text="目前沒有播放中的媒體" FontSize="13" Foreground="{DynamicResource Secondary}" Margin="0,10,0,0"
                                        HorizontalAlignment="Center" />
-                            <TextBlock Text="打開 Spotify、YouTube 等播放音樂就會出現在這裡" FontSize="11" Foreground="{StaticResource Tertiary}"
+                            <TextBlock Text="打開 Spotify、YouTube 等播放音樂就會出現在這裡" FontSize="11" Foreground="{DynamicResource Tertiary}"
                                        Margin="0,4,0,0" HorizontalAlignment="Center" />
                         </StackPanel>
                     </Grid>
@@ -641,7 +657,7 @@
                         </Grid>
 
                         <!-- 接下來：今天的行程＋提醒（跟語音、對話視窗的提醒同一份）＋專注模式 -->
-                        <Border Grid.Column="2" Background="{StaticResource TileBg}" CornerRadius="14" Padding="10,7,8,8">
+                        <Border Grid.Column="2" Background="{DynamicResource TileBg}" CornerRadius="14" Padding="10,7,8,8">
                             <Grid>
                                 <Grid.RowDefinitions>
                                     <RowDefinition Height="22" />
@@ -649,11 +665,11 @@
                                     <RowDefinition Height="Auto" />
                                 </Grid.RowDefinitions>
                                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                    <TextBlock x:Name="UpcomingGlyph" Style="{StaticResource Glyph}" Text="&#xE823;" FontSize="12" Foreground="{StaticResource Secondary}" />
-                                    <TextBlock x:Name="UpcomingTitle" Text="接下來" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource Secondary}" Margin="6,0,0,0" />
+                                    <TextBlock x:Name="UpcomingGlyph" Style="{StaticResource Glyph}" Text="&#xE823;" FontSize="12" Foreground="{DynamicResource Secondary}" />
+                                    <TextBlock x:Name="UpcomingTitle" Text="接下來" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource Secondary}" Margin="6,0,0,0" />
                                 </StackPanel>
                                 <Button x:Name="FocusButton" HorizontalAlignment="Right" Style="{StaticResource IconButton}" Height="22" Padding="8,0"
-                                        Background="#1FFFFFFF" Click="Focus_Click" ToolTip="專注 25 分鐘＋休息 5 分鐘；專注時暫停通知、動態島變暗">
+                                        Background="{DynamicResource Ink1F}" Click="Focus_Click" ToolTip="專注 25 分鐘＋休息 5 分鐘；專注時暫停通知、動態島變暗">
                                     <TextBlock x:Name="FocusButtonText" Text="專注 25" FontSize="10" />
                                 </Button>
                                 <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Hidden" Focusable="False" Margin="0,4,0,4">
@@ -666,13 +682,13 @@
                                         <ColumnDefinition Width="*" />
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
-                                    <Button Style="{StaticResource IconButton}" Height="24" Margin="0,0,3,0" Background="#14FFFFFF" Click="QuickTimer_Click" Tag="5" ToolTip="5 分鐘後提醒">
+                                    <Button Style="{StaticResource IconButton}" Height="24" Margin="0,0,3,0" Background="{DynamicResource Ink14}" Click="QuickTimer_Click" Tag="5" ToolTip="5 分鐘後提醒">
                                         <TextBlock Text="5 分" FontSize="10.5" />
                                     </Button>
-                                    <Button Grid.Column="1" Style="{StaticResource IconButton}" Height="24" Margin="0,0,3,0" Background="#14FFFFFF" Click="QuickTimer_Click" Tag="15" ToolTip="15 分鐘後提醒">
+                                    <Button Grid.Column="1" Style="{StaticResource IconButton}" Height="24" Margin="0,0,3,0" Background="{DynamicResource Ink14}" Click="QuickTimer_Click" Tag="15" ToolTip="15 分鐘後提醒">
                                         <TextBlock Text="15 分" FontSize="10.5" />
                                     </Button>
-                                    <Button Grid.Column="2" Style="{StaticResource IconButton}" Height="24" Margin="0,0,3,0" Background="#14FFFFFF" Click="QuickTimer_Click" Tag="60" ToolTip="1 小時後提醒">
+                                    <Button Grid.Column="2" Style="{StaticResource IconButton}" Height="24" Margin="0,0,3,0" Background="{DynamicResource Ink14}" Click="QuickTimer_Click" Tag="60" ToolTip="1 小時後提醒">
                                         <TextBlock Text="1 小時" FontSize="10.5" />
                                     </Button>
                                     <Button Grid.Column="3" Style="{StaticResource AccentButton}" Height="24" Width="60" Click="AddReminder_Click" ToolTip="新增提醒：寫要提醒什麼、選時間">
@@ -704,7 +720,7 @@
                                 </StackPanel>
                                 <TextBlock x:Name="CpuValue" Style="{StaticResource StatValue}" Text="0%" />
                                 <Grid Margin="0,7,0,0" Height="4">
-                                    <Border CornerRadius="2" Background="{StaticResource TrackBg}" />
+                                    <Border CornerRadius="2" Background="{DynamicResource TrackBg}" />
                                     <Border CornerRadius="2" Background="#FF7A7A" RenderTransformOrigin="0,0.5">
                                         <Border.RenderTransform><ScaleTransform x:Name="CpuBar" ScaleX="0" /></Border.RenderTransform>
                                     </Border>
@@ -720,7 +736,7 @@
                                 </StackPanel>
                                 <TextBlock x:Name="RamValue" Style="{StaticResource StatValue}" Text="0%" />
                                 <Grid Margin="0,7,0,0" Height="4">
-                                    <Border CornerRadius="2" Background="{StaticResource TrackBg}" />
+                                    <Border CornerRadius="2" Background="{DynamicResource TrackBg}" />
                                     <Border CornerRadius="2" Background="#7AB8FF" RenderTransformOrigin="0,0.5">
                                         <Border.RenderTransform><ScaleTransform x:Name="RamBar" ScaleX="0" /></Border.RenderTransform>
                                     </Border>
@@ -736,7 +752,7 @@
                                 </StackPanel>
                                 <TextBlock x:Name="PowerValue" Style="{StaticResource StatValue}" Text="0%" />
                                 <Grid Margin="0,7,0,0" Height="4">
-                                    <Border CornerRadius="2" Background="{StaticResource TrackBg}" />
+                                    <Border CornerRadius="2" Background="{DynamicResource TrackBg}" />
                                     <Border CornerRadius="2" Background="#7CE38B" RenderTransformOrigin="0,0.5">
                                         <Border.RenderTransform><ScaleTransform x:Name="PowerBar" ScaleX="0" /></Border.RenderTransform>
                                     </Border>
@@ -751,11 +767,11 @@
                                     <TextBlock x:Name="NetLabel" Style="{StaticResource StatLabel}" Text="網路" MaxWidth="150" TextTrimming="CharacterEllipsis" />
                                 </StackPanel>
                                 <StackPanel Orientation="Horizontal" Margin="0,7,0,0">
-                                    <TextBlock Style="{StaticResource Glyph}" Text="&#xE74B;" FontSize="10" Foreground="{StaticResource Secondary}" />
+                                    <TextBlock Style="{StaticResource Glyph}" Text="&#xE74B;" FontSize="10" Foreground="{DynamicResource Secondary}" />
                                     <TextBlock x:Name="NetDown" Text="0 KB/s" FontSize="13" FontWeight="SemiBold" Margin="5,0,0,0" />
                                 </StackPanel>
                                 <StackPanel Orientation="Horizontal" Margin="0,3,0,0">
-                                    <TextBlock Style="{StaticResource Glyph}" Text="&#xE74A;" FontSize="10" Foreground="{StaticResource Secondary}" />
+                                    <TextBlock Style="{StaticResource Glyph}" Text="&#xE74A;" FontSize="10" Foreground="{DynamicResource Secondary}" />
                                     <TextBlock x:Name="NetUp" Text="0 KB/s" FontSize="13" FontWeight="SemiBold" Margin="5,0,0,0" />
                                 </StackPanel>
                             </StackPanel>
@@ -769,7 +785,7 @@
                                 </StackPanel>
                                 <TextBlock x:Name="GpuValue" Style="{StaticResource StatValue}" Text="—" />
                                 <Grid Margin="0,7,0,0" Height="4">
-                                    <Border CornerRadius="2" Background="{StaticResource TrackBg}" />
+                                    <Border CornerRadius="2" Background="{DynamicResource TrackBg}" />
                                     <Border CornerRadius="2" Background="#FFB454" RenderTransformOrigin="0,0.5">
                                         <Border.RenderTransform><ScaleTransform x:Name="GpuBar" ScaleX="0" /></Border.RenderTransform>
                                     </Border>
@@ -784,7 +800,7 @@
                                     <TextBlock Style="{StaticResource StatLabel}" Text="已開機" />
                                 </StackPanel>
                                 <TextBlock x:Name="UptimeValue" Style="{StaticResource StatValue}" Text="—" />
-                                <TextBlock x:Name="UptimeSince" Text="" FontSize="11" Foreground="{StaticResource Tertiary}" Margin="0,2,0,0"
+                                <TextBlock x:Name="UptimeSince" Text="" FontSize="11" Foreground="{DynamicResource Tertiary}" Margin="0,2,0,0"
                                            TextTrimming="CharacterEllipsis" />
                             </StackPanel>
                         </Border>
@@ -797,10 +813,10 @@
                             <StackPanel x:Name="QuotaList" />
                         </ScrollViewer>
                         <StackPanel x:Name="QuotaEmpty" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed">
-                            <TextBlock Style="{StaticResource Glyph}" Text="&#xE945;" FontSize="28" Foreground="{StaticResource Tertiary}" />
-                            <TextBlock Text="還沒有額度資料" FontSize="13" Foreground="{StaticResource Secondary}" Margin="0,10,0,0" HorizontalAlignment="Center" />
+                            <TextBlock Style="{StaticResource Glyph}" Text="&#xE945;" FontSize="28" Foreground="{DynamicResource Tertiary}" />
+                            <TextBlock Text="還沒有額度資料" FontSize="13" Foreground="{DynamicResource Secondary}" Margin="0,10,0,0" HorizontalAlignment="Center" />
                             <TextBlock x:Name="QuotaEmptyHint" Text="這台電腦需要安裝並登入 Codex、Claude Code 或 Antigravity" FontSize="11"
-                                       Foreground="{StaticResource Tertiary}" Margin="0,4,0,0" HorizontalAlignment="Center" TextWrapping="Wrap"
+                                       Foreground="{DynamicResource Tertiary}" Margin="0,4,0,0" HorizontalAlignment="Center" TextWrapping="Wrap"
                                        TextAlignment="Center" MaxWidth="400" />
                         </StackPanel>
                     </Grid>
@@ -828,7 +844,7 @@
                                 <StackPanel Margin="10,0,0,0" VerticalAlignment="Center">
                                     <TextBlock x:Name="WxCity" Text="定位中…" FontSize="13" FontWeight="SemiBold" Cursor="Hand"
                                                ToolTip="點一下選擇天氣地區" MouseLeftButtonUp="WeatherTile_Click" TextTrimming="CharacterEllipsis" MaxWidth="150" />
-                                    <TextBlock x:Name="WxDesc" Text="載入中…" FontSize="11" Foreground="{StaticResource Secondary}" Margin="0,2,0,0" />
+                                    <TextBlock x:Name="WxDesc" Text="載入中…" FontSize="11" Foreground="{DynamicResource Secondary}" Margin="0,2,0,0" />
                                 </StackPanel>
                             </StackPanel>
                             <StackPanel Grid.Column="2" VerticalAlignment="Center">
@@ -836,8 +852,8 @@
                                     <Button x:Name="WxRadarButton" Style="{StaticResource PillAction}" Content="Windy 雷達 ↗"
                                             ToolTip="開啟 Windy 雷達（可以釘在桌面）" Click="WxRadar_Click" />
                                 </StackPanel>
-                                <TextBlock x:Name="WxDetail1" Text="" FontSize="11" Foreground="{StaticResource Secondary}" HorizontalAlignment="Right" Margin="0,4,0,0" />
-                                <TextBlock x:Name="WxDetail2" Text="" FontSize="11" Foreground="{StaticResource Secondary}" HorizontalAlignment="Right" Margin="0,1,0,0" />
+                                <TextBlock x:Name="WxDetail1" Text="" FontSize="11" Foreground="{DynamicResource Secondary}" HorizontalAlignment="Right" Margin="0,4,0,0" />
+                                <TextBlock x:Name="WxDetail2" Text="" FontSize="11" Foreground="{DynamicResource Secondary}" HorizontalAlignment="Right" Margin="0,1,0,0" />
                             </StackPanel>
                         </Grid>
 
@@ -847,13 +863,13 @@
                                 <RowDefinition Height="Auto" />
                                 <RowDefinition Height="*" />
                             </Grid.RowDefinitions>
-                            <Border Background="{StaticResource TileBg}" CornerRadius="12" Padding="4,6">
+                            <Border Background="{DynamicResource TileBg}" CornerRadius="12" Padding="4,6">
                                 <ScrollViewer x:Name="WxHourScroll" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled"
                                               PreviewMouseWheel="WxHourScroll_PreviewMouseWheel">
                                     <StackPanel x:Name="WxHours" Orientation="Horizontal" />
                                 </ScrollViewer>
                             </Border>
-                            <Border Grid.Row="1" Background="{StaticResource TileBg}" CornerRadius="12" Padding="10,4" Margin="0,6,0,0">
+                            <Border Grid.Row="1" Background="{DynamicResource TileBg}" CornerRadius="12" Padding="10,4" Margin="0,6,0,0">
                                 <StackPanel x:Name="WxDays" VerticalAlignment="Center" />
                             </Border>
                         </Grid>
@@ -866,10 +882,10 @@
                             <RowDefinition Height="24" />
                             <RowDefinition Height="*" />
                         </Grid.RowDefinitions>
-                        <TextBlock x:Name="ShelfHeader" Text="暫存的檔案（拖出去就能用）" FontSize="11" Foreground="{StaticResource Secondary}"
+                        <TextBlock x:Name="ShelfHeader" Text="暫存的檔案（拖出去就能用）" FontSize="11" Foreground="{DynamicResource Secondary}"
                                    VerticalAlignment="Center" Margin="2,0,0,0" />
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                            <Border x:Name="ShelfDragAll" Background="#14FFFFFF" CornerRadius="8" Padding="8,0" Height="22" Cursor="SizeAll"
+                            <Border x:Name="ShelfDragAll" Background="{DynamicResource Ink14}" CornerRadius="8" Padding="8,0" Height="22" Cursor="SizeAll"
                                     ToolTip="按住拖出全部檔案" MouseLeftButtonDown="ShelfDragAll_MouseDown" MouseMove="ShelfDragAll_MouseMove">
                                 <TextBlock Text="拖出全部" FontSize="11" VerticalAlignment="Center" />
                             </Border>
@@ -888,7 +904,7 @@
                             <RowDefinition Height="24" />
                             <RowDefinition Height="*" />
                         </Grid.RowDefinitions>
-                        <TextBlock x:Name="ClipHeader" Text="最近複製的內容（點一下貼上，右鍵只複製）" FontSize="11" Foreground="{StaticResource Secondary}" VerticalAlignment="Center" Margin="2,0,0,0" />
+                        <TextBlock x:Name="ClipHeader" Text="最近複製的內容（點一下貼上，右鍵只複製）" FontSize="11" Foreground="{DynamicResource Secondary}" VerticalAlignment="Center" Margin="2,0,0,0" />
                         <Button HorizontalAlignment="Right" Style="{StaticResource IconButton}" Height="22" Padding="8,0" Click="ClipClear_Click">
                             <TextBlock Text="清除" FontSize="11" />
                         </Button>
@@ -896,7 +912,7 @@
                             <StackPanel x:Name="ClipList" />
                         </ScrollViewer>
                         <TextBlock x:Name="ClipEmpty" Grid.Row="1" Text="還沒有複製過東西（密碼管理器複製的內容不會被記錄）" FontSize="11"
-                                   Foreground="{StaticResource Tertiary}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                   Foreground="{DynamicResource Tertiary}" HorizontalAlignment="Center" VerticalAlignment="Center" />
                     </Grid>
 
                     <!-- == 快速設定 == -->
@@ -906,7 +922,7 @@
                             <RowDefinition Height="*" />
                         </Grid.RowDefinitions>
                         <!-- 音量、亮度（亮度只有可以調的螢幕才出現）；右邊的 › 打開各程式音量／各螢幕亮度 -->
-                        <Border x:Name="QuickSliders" Background="{StaticResource TileBg}" CornerRadius="12" Padding="6,2,4,2">
+                        <Border x:Name="QuickSliders" Background="{DynamicResource TileBg}" CornerRadius="12" Padding="6,2,4,2">
                             <StackPanel>
                                 <Grid Height="34">
                                     <Grid.ColumnDefinitions>
@@ -923,7 +939,7 @@
                                     <TextBlock x:Name="VolumeText" Grid.Column="2" Text="0" FontSize="12" FontWeight="SemiBold"
                                                HorizontalAlignment="Right" VerticalAlignment="Center" />
                                     <Button Grid.Column="3" Style="{StaticResource IconButton}" Width="28" Height="28" Click="MixerOpen_Click" ToolTip="各程式音量、切換喇叭／耳機">
-                                        <TextBlock Style="{StaticResource Glyph}" Text="&#xE76C;" FontSize="11" Foreground="{StaticResource Secondary}" />
+                                        <TextBlock Style="{StaticResource Glyph}" Text="&#xE76C;" FontSize="11" Foreground="{DynamicResource Secondary}" />
                                     </Button>
                                 </Grid>
                                 <Grid x:Name="BrightnessRow" Height="34" Visibility="Collapsed">
@@ -939,7 +955,7 @@
                                     <TextBlock x:Name="BrightnessText" Grid.Column="2" Text="" FontSize="12" FontWeight="SemiBold"
                                                HorizontalAlignment="Right" VerticalAlignment="Center" />
                                     <Button Grid.Column="3" Style="{StaticResource IconButton}" Width="28" Height="28" Click="BrightnessOpen_Click" ToolTip="各螢幕分開調亮度">
-                                        <TextBlock Style="{StaticResource Glyph}" Text="&#xE76C;" FontSize="11" Foreground="{StaticResource Secondary}" />
+                                        <TextBlock Style="{StaticResource Glyph}" Text="&#xE76C;" FontSize="11" Foreground="{DynamicResource Secondary}" />
                                     </Button>
                                 </Grid>
                             </StackPanel>
@@ -954,7 +970,7 @@
                                 <Button Style="{StaticResource IconButton}" Width="24" Height="24" Click="QuickSubBack_Click" ToolTip="回到快速設定">
                                     <TextBlock Style="{StaticResource Glyph}" Text="&#xE76B;" FontSize="10" />
                                 </Button>
-                                <TextBlock x:Name="QuickSubTitle" Text="" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource Secondary}" VerticalAlignment="Center" Margin="4,0,0,0" />
+                                <TextBlock x:Name="QuickSubTitle" Text="" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource Secondary}" VerticalAlignment="Center" Margin="4,0,0,0" />
                             </StackPanel>
                             <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Hidden" Focusable="False">
                                 <StackPanel x:Name="QuickSubList" />
@@ -1056,7 +1072,7 @@
                     Cursor="Hand" ToolTip="對話（再按一次收起）"
                     MouseLeftButtonUp="ChatFab_Click" MouseEnter="ChatFab_MouseEnter" MouseLeave="ChatFab_MouseLeave">
                 <Grid>
-                    <Ellipse x:Name="ChatFabRing" Stroke="{StaticResource Accent}" StrokeThickness="1.5" Opacity="0" />
+                    <Ellipse x:Name="ChatFabRing" Stroke="{DynamicResource Accent}" StrokeThickness="1.5" Opacity="0" />
                     <TextBlock x:Name="ChatFabGlyph" Style="{StaticResource Glyph}" Text="&#xE76E;" FontSize="14" />
                     <Viewbox x:Name="ChatFabFace" Width="19" Height="19" IsHitTestVisible="False" Visibility="Collapsed" />
                 </Grid>

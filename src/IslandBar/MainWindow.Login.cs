@@ -126,7 +126,7 @@ namespace IslandBar
             };
             var sp = new StackPanel { Orientation = Orientation.Horizontal };
             sp.Children.Add(new TextBlock { Text = "⚠ " + p.Attention, FontSize = 10, Foreground = new SolidColorBrush(Color.FromRgb(0xFF, 0xB4, 0x54)), VerticalAlignment = VerticalAlignment.Center });
-            sp.Children.Add(new TextBlock { Text = "  重新登入 ›", FontSize = 10, FontWeight = FontWeights.SemiBold, Foreground = Brushes.White, VerticalAlignment = VerticalAlignment.Center });
+            sp.Children.Add(new TextBlock { Text = "  重新登入 ›", FontSize = 10, FontWeight = FontWeights.SemiBold, Foreground = Ink(), VerticalAlignment = VerticalAlignment.Center });
             chip.Child = sp;
             string action = p.AttentionAction;
             chip.MouseLeftButtonUp += (s, e) =>

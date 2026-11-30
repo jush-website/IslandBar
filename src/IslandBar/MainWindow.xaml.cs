@@ -85,6 +85,8 @@ namespace IslandBar
             _settings = settings;
             _energy.Settings = () => _settings;
             InitializeComponent();
+            ApplyIslandTheme();
+            UiTheme.Changed += OnUiThemeChanged;
             Island.SizeChanged += (s, e) => UpdateIslandClip();
 
             SourceInitialized += OnSourceInitialized;
@@ -228,7 +230,7 @@ namespace IslandBar
         public void ApplySettings(AppSettings settings)
         {
             _settings = settings;
-            ApplyBackground();
+            ApplyIslandTheme();
             _dotSignature = "#";
             RefreshItems();
             ApplyTabOrder();
@@ -846,9 +848,9 @@ namespace IslandBar
                 }
                 else
                 {
-                    MediaArt.Background = new SolidColorBrush(Color.FromArgb(0x1F, 0xFF, 0xFF, 0xFF));
-                    CompactArt.Background = new SolidColorBrush(Color.FromArgb(0x26, 0xFF, 0xFF, 0xFF));
-                    SideArt.Background = new SolidColorBrush(Color.FromArgb(0x26, 0xFF, 0xFF, 0xFF));
+                    MediaArt.Background = Ink(0x1F);
+                    CompactArt.Background = Ink(0x26);
+                    SideArt.Background = Ink(0x26);
                     MediaArtPlaceholder.Visibility = Visibility.Visible;
                     CompactArtPlaceholder.Visibility = Visibility.Visible;
                     SideArtPlaceholder.Visibility = Visibility.Visible;
@@ -1331,7 +1333,7 @@ namespace IslandBar
         private void ApplyBackground()
         {
             double a = Math.Clamp(_settings.BackgroundOpacity, 0.2, 1.0);
-            Island.Background = new SolidColorBrush(Color.FromArgb((byte)Math.Round(a * 255), 0x0D, 0x0D, 0x0F));
+            Island.Background = new SolidColorBrush(Color.FromArgb((byte)Math.Round(a * 255), _islandBg.R, _islandBg.G, _islandBg.B));
             // 不畫描邊：WPF 的圓角配上半透明白邊會在弧線處出現白色光暈
             Island.BorderBrush = Brushes.Transparent;
             Island.BorderThickness = new Thickness(0);
@@ -1924,9 +1926,9 @@ namespace IslandBar
                     FontSize = 11,
                     HorizontalAlignment = HorizontalAlignment.Center,
                     VerticalAlignment = VerticalAlignment.Center,
-                    Foreground = isToday ? new SolidColorBrush(Color.FromRgb(0x0B, 0x1F, 0x1C))
-                               : inMonth ? Brushes.White
-                               : new SolidColorBrush(Color.FromArgb(0x40, 0xFF, 0xFF, 0xFF)),
+                    Foreground = isToday ? OnAccentInk
+                               : inMonth ? Ink()
+                               : Ink(0x40),
                     FontWeight = isToday ? FontWeights.Bold : FontWeights.Normal
                 };
 
@@ -2034,7 +2036,7 @@ namespace IslandBar
             DarkModeTile.Background = dark
                 ? (Brush)FindResource("Accent")
                 : (Brush)FindResource("TileBg");
-            DarkModeTile.Foreground = dark ? new SolidColorBrush(Color.FromRgb(0x0B, 0x1F, 0x1C)) : Brushes.White;
+            DarkModeTile.Foreground = dark ? OnAccentInk : Ink();
             DarkModeText.Text = dark ? "深色模式 開" : "深色模式 關";
         }
 

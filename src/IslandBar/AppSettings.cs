@@ -183,6 +183,8 @@ namespace IslandBar
         public int HubBlur { get; set; } = 1;
         /// <summary>卡片透明度：0 較透、1 標準、2 較實</summary>
         public int HubCardOpacity { get; set; } = 1;
+        /// <summary>動態島（展開面板、收合的小條）也跟著主視窗風格換顏色</summary>
+        public bool IslandFollowTheme { get; set; } = true;
 
         /// <summary>語音助理：按住說話鍵說話，放開就執行</summary>
         public bool AssistantEnabled { get; set; } = true;

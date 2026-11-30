@@ -241,6 +241,23 @@ namespace IslandBar
                     await Task.Delay(1500);
                     Save(_window.RootVisual, Path.Combine(dir, "island-root-" + tab + ".png"));
                 }
+                // 動態島跟著主視窗風格
+                foreach (var (theme, accent) in new[] { ("glass-dark", "purple"), ("paper", "orange"), ("dark", "teal") })
+                {
+                    _settings.HubTheme = theme; _settings.HubAccent = accent;
+                    UiTheme.Apply(_settings);
+                    foreach (var tab in new[] { "calendar", "stats", "quick" })
+                    {
+                        _window.DebugExpand(tab);
+                        await Task.Delay(1200);
+                        Save(_window.RootVisual, Path.Combine(dir, $"island-theme-{theme}-{tab}.png"));
+                    }
+                    _window.DebugCollapse();
+                    await Task.Delay(900);
+                    Save(_window.RootVisual, Path.Combine(dir, $"island-theme-{theme}-compact.png"));
+                }
+                _settings.HubTheme = "glass-light"; _settings.HubAccent = "teal";
+                UiTheme.Apply(_settings);
                 upLog.AppendLine($"compact timer: '{_window.DebugCompactTimer}'");
                 if (t1 != null) _window.Assistant.CancelReminder(t1);
                 if (t2 != null) _window.Assistant.CancelReminder(t2);

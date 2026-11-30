@@ -38,8 +38,8 @@ namespace IslandBar
         private TextBlock _wheelCenterSub;
         private DispatcherTimer _wheelLeaveTimer;
 
-        private static readonly SolidColorBrush SectorFill = Freeze(new SolidColorBrush(Color.FromArgb(0x1A, 0xFF, 0xFF, 0xFF)));
-        private static readonly SolidColorBrush SectorStroke = Freeze(new SolidColorBrush(Color.FromArgb(0x22, 0xFF, 0xFF, 0xFF)));
+        private Brush SectorFill => Ink(0x1A);
+        private Brush SectorStroke => Ink(0x22);
         private static readonly SolidColorBrush SectorHot = Freeze(new SolidColorBrush(Color.FromArgb(0xCC, 0x34, 0xD3, 0xC0)));
 
         private static SolidColorBrush Freeze(SolidColorBrush b) { b.Freeze(); return b; }

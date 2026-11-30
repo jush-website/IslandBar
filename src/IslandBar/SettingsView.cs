@@ -359,6 +359,9 @@ namespace IslandBar
 
             p.Children.Add(Labeled("背景模糊度（桌布、自選圖片）", Segmented(new[] { ("很模糊", 0), ("柔和", 1), ("清楚", 2) }, Math.Clamp(S.HubBlur, 0, 2), v => { S.HubBlur = v; ApplyTheme(false); })));
             p.Children.Add(Labeled("卡片透明度（毛玻璃風格）", Segmented(new[] { ("比較透", 0), ("標準", 1), ("比較實", 2) }, Math.Clamp(S.HubCardOpacity, 0, 2), v => { S.HubCardOpacity = v; ApplyTheme(false); })));
+            p.Children.Add(Heading("動態島", 18));
+            p.Children.Add(Check("動態島也跟著換顏色（展開面板、收合的小條）", S.IslandFollowTheme, v => { S.IslandFollowTheme = v; Changed(); }));
+            p.Children.Add(Note("關掉就維持原本的黑色動態島。"));
 
             var reset = MakeButton("恢復預設", false);
             reset.Margin = new Thickness(0, 18, 0, 0);

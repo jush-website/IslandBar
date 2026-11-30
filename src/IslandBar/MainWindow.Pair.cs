@@ -154,7 +154,7 @@ namespace IslandBar
                 return (text, PairBusyColor, tip);
             }
             int online = s.Nodes.Count(x => x.Online);
-            return ($"PAIR 閒置 · {online} 台在線", Color.FromArgb(0xA6, 0xFF, 0xFF, 0xFF),
+            return ($"PAIR 閒置 · {online} 台在線", InkC(0xA6),
                     string.Join("\n", s.Nodes.Select(x => $"{x.Name}{(x.IsLocal ? "（本機）" : "")}　{(x.Online ? x.LoadText() : "離線")}")));
         }
 
@@ -194,7 +194,7 @@ namespace IslandBar
             bool anyOnline = s.Nodes.Any(n => n.Online);
             var busy = s.BusyNodes;
             string status = s.UpdatedAt == default ? "偵測中…" : busy.Count > 0 ? $"{busy.Count} 台正在跑" : (s.Running || anyOnline) ? "閒置" : "沒有偵測到 PAIR";
-            var color = busy.Count > 0 ? PairBusyColor : (s.Running || anyOnline) ? PairDoneColor : Color.FromArgb(0x80, 0xFF, 0xFF, 0xFF);
+            var color = busy.Count > 0 ? PairBusyColor : (s.Running || anyOnline) ? PairDoneColor : InkC(0x80);
             var chip = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
             chip.Children.Add(new Ellipse { Width = 6, Height = 6, Fill = new SolidColorBrush(color), VerticalAlignment = VerticalAlignment.Center });
             chip.Children.Add(new TextBlock { Text = status, FontSize = 11, Foreground = new SolidColorBrush(color), Margin = new Thickness(4, 0, 0, 0) });
@@ -219,7 +219,7 @@ namespace IslandBar
                 row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(110) });
                 row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
                 row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(120) });
-                var dotColor = !n.Online ? Color.FromArgb(0x50, 0xFF, 0xFF, 0xFF) : n.Busy ? PairBusyColor : PairDoneColor;
+                var dotColor = !n.Online ? InkC(0x50) : n.Busy ? PairBusyColor : PairDoneColor;
                 row.Children.Add(new Ellipse { Width = 7, Height = 7, Fill = new SolidColorBrush(dotColor), VerticalAlignment = VerticalAlignment.Center });
                 var name = new TextBlock { Text = n.Name + (n.IsLocal ? "（本機）" : ""), FontSize = 12, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
                 Grid.SetColumn(name, 1);

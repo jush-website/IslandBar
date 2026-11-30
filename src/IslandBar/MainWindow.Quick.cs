@@ -143,8 +143,8 @@ namespace IslandBar
                 var chip = new Border
                 {
                     CornerRadius = new CornerRadius(10), Padding = new Thickness(10, 3, 10, 4), Margin = new Thickness(0, 0, 6, 4), Cursor = Cursors.Hand,
-                    Background = o.IsDefault ? (Brush)FindResource("Accent") : new SolidColorBrush(Color.FromArgb(0x1F, 0xFF, 0xFF, 0xFF)),
-                    Child = new TextBlock { Text = o.Name, FontSize = 11, MaxWidth = 190, TextTrimming = TextTrimming.CharacterEllipsis, Foreground = o.IsDefault ? new SolidColorBrush(Color.FromRgb(0x0B, 0x1F, 0x1C)) : Brushes.White },
+                    Background = o.IsDefault ? (Brush)FindResource("Accent") : Ink(0x1F),
+                    Child = new TextBlock { Text = o.Name, FontSize = 11, MaxWidth = 190, TextTrimming = TextTrimming.CharacterEllipsis, Foreground = o.IsDefault ? OnAccentInk : Ink() },
                     ToolTip = o.IsDefault ? "現在的播放裝置" : "改用這個播放"
                 };
                 var id = o.Id;
@@ -181,7 +181,7 @@ namespace IslandBar
                     icon.Opacity = app.Muted ? 0.35 : 1;
                 };
                 row.Children.Add(icon);
-                var name = new TextBlock { Text = a.Name, FontSize = 11.5, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, Foreground = a.Active ? Brushes.White : secondary, Margin = new Thickness(4, 0, 0, 0) };
+                var name = new TextBlock { Text = a.Name, FontSize = 11.5, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, Foreground = a.Active ? Ink() : secondary, Margin = new Thickness(4, 0, 0, 0) };
                 Grid.SetColumn(name, 1);
                 row.Children.Add(name);
                 var slider = MakeSlider(Math.Round(a.Volume * 100));

@@ -49,7 +49,7 @@ namespace IslandBar
                     var r = new Rectangle
                     {
                         Width = 3, Height = 22, RadiusX = 1.5, RadiusY = 1.5, Margin = new Thickness(0, 0, 3, 0),
-                        Fill = Brushes.White, RenderTransformOrigin = new Point(0.5, 0.5),
+                        Fill = Ink(), RenderTransformOrigin = new Point(0.5, 0.5),
                         RenderTransform = new ScaleTransform(1, 0.12)
                     };
                     _voiceBars[i] = r;
@@ -134,14 +134,14 @@ namespace IslandBar
             if (_userHidden || _fullscreenHidden) return;
             bool listening = st == VoiceState.Listening || st == VoiceState.Recognizing;
             VoiceGlyph.Text = glyph;
-            VoiceGlyph.Foreground = st == VoiceState.Error ? new SolidColorBrush(Color.FromRgb(0xFF, 0xB0, 0x40)) : Brushes.White;
+            VoiceGlyph.Foreground = st == VoiceState.Error ? new SolidColorBrush(Color.FromRgb(0xFF, 0xB0, 0x40)) : Ink();
             VoiceBars.Visibility = listening ? Visibility.Visible : Visibility.Collapsed;
             VoiceHeard.Visibility = listening ? Visibility.Collapsed : Visibility.Visible;
             VoiceHeard.Text = string.IsNullOrEmpty(heard) ? (st == VoiceState.Error ? "語音助理" : "") : "「" + heard.Trim() + "」";
             VoiceStatus.Text = status ?? "";
             VoiceReply.Text = reply ?? "";
             VoiceReply.Visibility = string.IsNullOrEmpty(reply) ? Visibility.Collapsed : Visibility.Visible;
-            foreach (var b in _voiceBars) b.Fill = st == VoiceState.Recognizing ? (Brush)FindResource("Secondary") : Brushes.White;
+            foreach (var b in _voiceBars) b.Fill = st == VoiceState.Recognizing ? (Brush)FindResource("Secondary") : Ink();
 
             // 聆聽中：麥克風後面一圈呼吸光
             if (st == VoiceState.Listening)

@@ -171,7 +171,7 @@ namespace IslandBar
                         Data = RingArc(11, 11, 9.6, d.Percent / 100.0), Stroke = color, StrokeThickness = 2.4,
                         StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round
                     });
-                    g.Children.Add(new TextBlock { Text = glyph, FontFamily = icon, FontSize = 9.5, Foreground = d.Full ? color : Brushes.White, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center });
+                    g.Children.Add(new TextBlock { Text = glyph, FontFamily = icon, FontSize = 9.5, Foreground = d.Full ? color : Ink(), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center });
                     if (!string.IsNullOrEmpty(caption)) g.Children.Add(CaptionBadge(caption));
                     item = g;
                 }
@@ -179,7 +179,7 @@ namespace IslandBar
                 {
                     var sp = new StackPanel { Orientation = vertical ? Orientation.Vertical : Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Background = Brushes.Transparent };
                     var ic = new Grid { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-                    ic.Children.Add(new TextBlock { Text = KindGlyph(d.Kind), FontFamily = icon, FontSize = 11, Foreground = Brushes.White, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center, Margin = string.IsNullOrEmpty(caption) ? new Thickness(0) : new Thickness(0, 0, 5, 3) });
+                    ic.Children.Add(new TextBlock { Text = KindGlyph(d.Kind), FontFamily = icon, FontSize = 11, Foreground = Ink(), VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center, Margin = string.IsNullOrEmpty(caption) ? new Thickness(0) : new Thickness(0, 0, 5, 3) });
                     if (!string.IsNullOrEmpty(caption)) ic.Children.Add(CaptionBadge(caption));
                     sp.Children.Add(ic);
                     var num = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Margin = vertical ? new Thickness(0, 1, 0, 0) : new Thickness(string.IsNullOrEmpty(caption) ? 4 : 7, 0, 0, 0) };

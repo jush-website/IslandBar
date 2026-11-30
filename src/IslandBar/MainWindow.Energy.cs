@@ -14,7 +14,7 @@ namespace IslandBar
     {
         private static readonly Brush EnergyAccent = MakeFrozen(Color.FromRgb(0xFF, 0xD4, 0x5A));
         private static readonly Brush EnergyBar = MakeFrozen(Color.FromArgb(0x8C, 0xFF, 0xD4, 0x5A));
-        private static readonly Brush EnergyBarEmpty = MakeFrozen(Color.FromArgb(0x26, 0xFF, 0xFF, 0xFF));
+        private Brush EnergyBarEmpty => Ink(0x26);
 
         private TextBlock _enWatts, _enSource, _enBreak, _enChartLeft, _enChartRight;
         private TextBlock[] _enTileValue, _enTileSub;

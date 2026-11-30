@@ -193,7 +193,7 @@ namespace IslandBar
             int shelf = _settings.ShelfFiles?.Count ?? 0;
             if (_recording != null) parts.Insert(0, ("● 錄影 " + RecordingElapsedText, Color.FromRgb(0xFF, 0x45, 0x3A)));
             if (_micMuted && _settings.MicMuteIndicator) parts.Insert(0, ("麥克風靜音", Color.FromRgb(0xFF, 0x6B, 0x6B)));
-            if (shelf > 0) parts.Add(($"暫存 {shelf}", Color.FromArgb(0xB0, 0xFF, 0xFF, 0xFF)));
+            if (shelf > 0) parts.Add(($"暫存 {shelf}", InkC(0xB0)));
 
             string sig = string.Join("|", parts.Select(p => p.text));
             if (sig == _compactStatusSig) return;
@@ -301,7 +301,7 @@ namespace IslandBar
             {
                 string path = f;
                 bool dir = Directory.Exists(path);
-                var row = new Grid { Background = new SolidColorBrush(Color.FromArgb(0x10, 0xFF, 0xFF, 0xFF)), Margin = new Thickness(0, 0, 0, 4), Cursor = Cursors.SizeAll, Height = 30 };
+                var row = new Grid { Background = Ink(0x10), Margin = new Thickness(0, 0, 0, 4), Cursor = Cursors.SizeAll, Height = 30 };
                 row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(30) });
                 row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
                 row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
