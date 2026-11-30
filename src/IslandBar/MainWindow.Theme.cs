@@ -64,6 +64,10 @@ namespace IslandBar
         private void OnUiThemeChanged()
         {
             if (_settings?.IslandFollowTheme != true && _ink == Colors.White) return;   // 沒跟著換，不用重畫
+            // 有快取（內容沒變就不重畫）的地方要強制重畫，不然會留著舊風格的顏色
+            _stripSignature = null;
+            _compactStatusSig = "";
+            _mixerSig = "";
             try { ApplySettings(_settings); } catch (System.Exception ex) { Log.Error("Island theme", ex); }
         }
     }
