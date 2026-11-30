@@ -159,10 +159,16 @@ namespace IslandBar
             Set(DarkUi.Warn, p.Dark ? Color.FromRgb(0xFF, 0xB0, 0x40) : Color.FromRgb(0xD9, 0x7A, 0x1A));
             Set(DarkUi.Good, p.Dark ? Color.FromRgb(0x30, 0xD1, 0x58) : Color.FromRgb(0x1F, 0x9D, 0x45));
             Set(DarkUi.Bad, p.Dark ? Color.FromRgb(0xFF, 0x6B, 0x6B) : Color.FromRgb(0xD6, 0x3E, 0x3E));
+            DarkUi.RefreshResources();
             try { Changed?.Invoke(); } catch (Exception ex) { Log.Error("UiTheme.Changed", ex); }
         }
 
-        private static void Set(SolidColorBrush b, Color c) { if (!b.IsFrozen) b.Color = c; }
+        private static void Set(SolidColorBrush b, Color c)
+        {
+            if (!b.IsFrozen) b.Color = c;
+            else if (!_frozenWarned) { _frozenWarned = true; Log.Write("UiTheme: 有筆刷被凍結了，換不了顏色"); }
+        }
+        private static bool _frozenWarned;
 
         public static Color Mix(Color a, Color b, double t) => Color.FromArgb(255,
             (byte)(a.R + (b.R - a.R) * t), (byte)(a.G + (b.G - a.G) * t), (byte)(a.B + (b.B - a.B) * t));

@@ -114,16 +114,36 @@ namespace IslandBar
             try
             {
                 var dict = (ResourceDictionary)System.Windows.Markup.XamlReader.Parse(ScrollBarXaml);
-                // 樣式裡的筆刷會被凍結，所以用資源名稱指到這些（不凍結的）筆刷
-                dict["UiField"] = Field;
-                dict["UiFg"] = Fg;
-                dict["UiLine"] = Line;
-                dict["UiAccent"] = Accent;
-                dict["UiThumb"] = Thumb;
-                dict["UiThumbHover"] = ThumbHover;
+                FillResources(dict);
+                lock (_dicts) _dicts.Add(new WeakReference<ResourceDictionary>(dict));
                 root.Resources.MergedDictionaries.Add(dict);
             }
             catch (Exception ex) { Log.Error("DarkUi.ScrollBar", ex); }
+        }
+
+        // 放進 ResourceDictionary 的筆刷會被凍結（不能再改顏色），
+        // 所以字典裡放的是「目前顏色的複製品」，換風格時整組換新的（DynamicResource 會跟著更新）
+        private static readonly System.Collections.Generic.List<WeakReference<ResourceDictionary>> _dicts = new System.Collections.Generic.List<WeakReference<ResourceDictionary>>();
+
+        private static void FillResources(ResourceDictionary d)
+        {
+            static SolidColorBrush Copy(SolidColorBrush b) { var c = new SolidColorBrush(b.Color); c.Freeze(); return c; }
+            d["UiField"] = Copy(Field);
+            d["UiFg"] = Copy(Fg);
+            d["UiLine"] = Copy(Line);
+            d["UiAccent"] = Copy(Accent);
+            d["UiThumb"] = Copy(Thumb);
+            d["UiThumbHover"] = Copy(ThumbHover);
+        }
+
+        /// <summary>換風格後更新捲軸、輸入框的顏色</summary>
+        public static void RefreshResources()
+        {
+            lock (_dicts)
+            {
+                _dicts.RemoveAll(w => !w.TryGetTarget(out _));
+                foreach (var w in _dicts) if (w.TryGetTarget(out var d)) { try { FillResources(d); } catch { } }
+            }
         }
 
         private const string ScrollBarXaml = @"
