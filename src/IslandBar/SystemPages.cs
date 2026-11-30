@@ -17,30 +17,52 @@ using IslandBar.Services.Voice;
 
 namespace IslandBar
 {
-    /// <summary>淺色毛玻璃的樣式：半透明白卡片疊在（模糊的）背景圖上</summary>
+    /// <summary>首頁、目標、規劃用的樣式：顏色都指到 DarkUi（跟著主視窗風格變）</summary>
     public static class Glass
     {
-        public static readonly Brush CardBg = F(0xD1, 0xFF, 0xFF, 0xFF);
-        public static readonly Brush CardBorder = F(0x99, 0xFF, 0xFF, 0xFF);
-        public static readonly Brush SoftBg = F(0x14, 0x00, 0x00, 0x00);
-        public static readonly Brush HoverBg = F(0x1F, 0x00, 0x00, 0x00);
-        public static readonly Brush Text = F(0xFF, 0x1D, 0x1D, 0x1F);
-        public static readonly Brush Sub = F(0xFF, 0x6E, 0x6E, 0x73);
-        public static readonly Brush Faint = F(0xFF, 0xA1, 0xA1, 0xA6);
-        public static readonly Brush AccentText = F(0xFF, 0x0E, 0x8F, 0x80);
-        public static readonly Brush AccentFill = F(0xFF, 0x2F, 0xBF, 0xAC);
-        public static readonly Brush Track = F(0x1A, 0x00, 0x00, 0x00);
-        public static readonly Brush Warn = F(0xFF, 0xD9, 0x7A, 0x1A);
+        public static Brush CardBg => DarkUi.Panel;
+        public static Brush CardBorder => DarkUi.PanelBorder;
+        public static Brush SoftBg => DarkUi.Card;
+        public static Brush HoverBg => DarkUi.Card2;
+        public static Brush Text => DarkUi.Fg;
+        public static Brush Sub => DarkUi.Dim;
+        public static Brush Faint => DarkUi.Faint;
+        public static Brush AccentText => DarkUi.AccentText;
+        public static Brush AccentFill => DarkUi.Accent;
+        public static Brush OnAccent => DarkUi.OnAccent;
+        public static Brush Track => DarkUi.Track;
+        public static Brush Warn => DarkUi.Warn;
 
-        public static readonly Dictionary<string, (Brush fill, Brush text)> BlockColors = new Dictionary<string, (Brush, Brush)>
+        private static readonly (string id, uint light, uint lightText, uint dark)[] BlockDefs =
         {
-            ["green"] = (F(0xCC, 0xC9, 0xEF, 0xD9), F(0xFF, 0x1E, 0x6B, 0x45)),
-            ["blue"] = (F(0xCC, 0xCD, 0xE3, 0xFA), F(0xFF, 0x1F, 0x5B, 0x9C)),
-            ["orange"] = (F(0xCC, 0xFC, 0xE1, 0xC8), F(0xFF, 0x9A, 0x4F, 0x12)),
-            ["pink"] = (F(0xCC, 0xF9, 0xD6, 0xE4), F(0xFF, 0x9C, 0x2F, 0x5E)),
-            ["purple"] = (F(0xCC, 0xE3, 0xDB, 0xFA), F(0xFF, 0x5A, 0x3E, 0xA8)),
-            ["gray"] = (F(0xB3, 0xE5, 0xE5, 0xEA), F(0xFF, 0x4A, 0x4A, 0x50)),
+            ("green", 0xCCC9EFD9, 0xFF1E6B45, 0xFF4CD08A),
+            ("blue", 0xCCCDE3FA, 0xFF1F5B9C, 0xFF5AA8FF),
+            ("orange", 0xCCFCE1C8, 0xFF9A4F12, 0xFFFFA24A),
+            ("pink", 0xCCF9D6E4, 0xFF9C2F5E, 0xFFFF7AB0),
+            ("purple", 0xCCE3DBFA, 0xFF5A3EA8, 0xFFA48CFF),
+            ("gray", 0xB3E5E5EA, 0xFF4A4A50, 0xFFA0A0A8),
         };
+
+        /// <summary>規劃方塊的顏色（淺色風格：粉彩底深色字；深色風格：半透明色底亮色字）</summary>
+        public static Dictionary<string, (Brush fill, Brush text)> BlockColors
+        {
+            get
+            {
+                var d = new Dictionary<string, (Brush, Brush)>();
+                foreach (var (id, light, lightText, dark) in BlockDefs)
+                {
+                    if (UiTheme.IsDark)
+                    {
+                        var c = U(dark);
+                        d[id] = (F(0x40, c.R, c.G, c.B), F(0xFF, c.R, c.G, c.B));
+                    }
+                    else { var a = U(light); var t = U(lightText); d[id] = (F(a.A, a.R, a.G, a.B), F(t.A, t.R, t.G, t.B)); }
+                }
+                return d;
+            }
+        }
+
+        private static Color U(uint v) => Color.FromArgb((byte)(v >> 24), (byte)(v >> 16), (byte)(v >> 8), (byte)v);
 
         public static SolidColorBrush F(byte a, byte r, byte g, byte b) { var x = new SolidColorBrush(Color.FromArgb(a, r, g, b)); x.Freeze(); return x; }
 
@@ -57,7 +79,7 @@ namespace IslandBar
         /// <summary>小小的圓角按鈕（文字或圖示）</summary>
         public static Border Button(string text, Action click, bool primary = false, string tip = null, bool glyph = false)
         {
-            var tb = new TextBlock { Text = text, FontSize = glyph ? 11 : 12, Foreground = primary ? Brushes.White : Text, FontWeight = primary ? FontWeights.SemiBold : FontWeights.Normal, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center };
+            var tb = new TextBlock { Text = text, FontSize = glyph ? 11 : 12, Foreground = primary ? OnAccent : Text, FontWeight = primary ? FontWeights.SemiBold : FontWeights.Normal, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center };
             if (glyph) tb.FontFamily = DarkUi.Icons;
             var b = new Border { Child = tb, Background = primary ? AccentFill : SoftBg, CornerRadius = new CornerRadius(10), Padding = new Thickness(glyph ? 7 : 12, 5, glyph ? 7 : 12, 6), Cursor = Cursors.Hand, ToolTip = tip, VerticalAlignment = VerticalAlignment.Center };
             b.MouseEnter += (s, e) => b.Opacity = 0.85;
@@ -85,7 +107,7 @@ namespace IslandBar
                 Width = size, Height = size, CornerRadius = new CornerRadius(size / 2),
                 Background = on ? AccentFill : Brushes.Transparent, BorderBrush = on ? AccentFill : Faint, BorderThickness = new Thickness(on ? 0 : 1.5),
                 Cursor = enabled ? Cursors.Hand : Cursors.Arrow, Opacity = enabled ? 1 : 0.35, VerticalAlignment = VerticalAlignment.Center,
-                Child = on ? new TextBlock { Text = "", FontFamily = DarkUi.Icons, FontSize = size * 0.5, Foreground = Brushes.White, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center } : null
+                Child = on ? new TextBlock { Text = "", FontFamily = DarkUi.Icons, FontSize = size * 0.5, Foreground = OnAccent, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center } : null
             };
             if (enabled) b.MouseLeftButtonUp += (s, e) => { e.Handled = true; toggle(); };
             return b;
@@ -95,50 +117,18 @@ namespace IslandBar
         {
             var t = new TextBox
             {
-                Background = F(0x99, 0xFF, 0xFF, 0xFF), Foreground = Text, BorderBrush = F(0x33, 0x00, 0x00, 0x00), BorderThickness = new Thickness(1),
+                Background = DarkUi.Field, Foreground = Text, BorderBrush = DarkUi.Line, BorderThickness = new Thickness(1),
                 Padding = new Thickness(8, 4, 8, 4), FontSize = 12.5, CaretBrush = Text, VerticalContentAlignment = VerticalAlignment.Center, Width = width
             };
             var hint = new VisualBrush(new TextBlock { Text = placeholder, Foreground = Faint, FontSize = 12.5, Margin = new Thickness(10, 0, 0, 0) }) { AlignmentX = AlignmentX.Left, Stretch = Stretch.None };
-            void Paint() => t.Background = string.IsNullOrEmpty(t.Text) ? (Brush)hint : F(0x99, 0xFF, 0xFF, 0xFF);
+            void Paint() => t.Background = string.IsNullOrEmpty(t.Text) ? (Brush)hint : DarkUi.Field;
             t.TextChanged += (s, e) => Paint();
             t.Loaded += (s, e) => Paint();
             return t;
         }
 
-        /// <summary>背景：Windows 桌布（縮小再放大＝柔和的模糊），讀不到就用漸層</summary>
-        public static UIElement Background()
-        {
-            var g = new Grid { ClipToBounds = true };
-            var grad = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(0, 1) };
-            grad.GradientStops.Add(new GradientStop(Color.FromRgb(0xF6, 0xE7, 0xD8), 0));
-            grad.GradientStops.Add(new GradientStop(Color.FromRgb(0xDD, 0xE8, 0xEE), 0.55));
-            grad.GradientStops.Add(new GradientStop(Color.FromRgb(0xB9, 0xCC, 0xC4), 1));
-            g.Background = grad;
-            try
-            {
-                string path = PlannerStore.WallpaperPath();
-                if (path != null)
-                {
-                    var bi = new BitmapImage();
-                    using (var fs = File.OpenRead(path))
-                    {
-                        bi.BeginInit();
-                        bi.CacheOption = BitmapCacheOption.OnLoad;
-                        bi.DecodePixelWidth = 260;     // 很小 → 放大後自然變模糊，不用特效
-                        bi.StreamSource = fs;
-                        bi.EndInit();
-                    }
-                    bi.Freeze();
-                    var img = new Image { Source = bi, Stretch = Stretch.UniformToFill, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-                    RenderOptions.SetBitmapScalingMode(img, BitmapScalingMode.HighQuality);
-                    g.Children.Add(img);
-                }
-            }
-            catch (Exception ex) { Log.Write("Hub: 讀桌布失敗 " + ex.Message); }
-            // 蓋一層淡淡的白，字比較好讀
-            g.Children.Add(new Border { Background = F(0x59, 0xFF, 0xFF, 0xFF) });
-            return g;
-        }
+        /// <summary>背景（照主視窗風格）</summary>
+        public static UIElement Background() => UiTheme.BuildBackground();
     }
 
     // ====================================================================
@@ -310,7 +300,7 @@ namespace IslandBar
                 {
                     CornerRadius = new CornerRadius(12), Padding = new Thickness(10, 5, 10, 6), Margin = new Thickness(0, 6, 6, 0), Cursor = Cursors.Hand,
                     Background = on ? Glass.AccentFill : Glass.SoftBg,
-                    Child = new TextBlock { Text = (on ? "✓ " : "") + h.Name + (store.Streak(h, now) >= 2 ? $"  {store.Streak(h, now)} 天" : ""), FontSize = 12, Foreground = on ? Brushes.White : Glass.Text }
+                    Child = new TextBlock { Text = (on ? "✓ " : "") + h.Name + (store.Streak(h, now) >= 2 ? $"  {store.Streak(h, now)} 天" : ""), FontSize = 12, Foreground = on ? Glass.OnAccent : Glass.Text }
                 };
                 chip.MouseLeftButtonUp += (s, e) => store.ToggleHabit(hh, DateTime.Now);
                 hw.Children.Add(chip);
@@ -567,7 +557,7 @@ namespace IslandBar
             var head = new DockPanel { Margin = new Thickness(26, 16, 26, 8) };
             var right = new StackPanel { Orientation = Orientation.Horizontal };
             Border dayB = null, weekB = null;
-            void Seg() { dayB.Background = _week ? Glass.SoftBg : Glass.AccentFill; ((TextBlock)dayB.Child).Foreground = _week ? Glass.Text : Brushes.White; weekB.Background = _week ? Glass.AccentFill : Glass.SoftBg; ((TextBlock)weekB.Child).Foreground = _week ? Brushes.White : Glass.Text; }
+            void Seg() { dayB.Background = _week ? Glass.SoftBg : Glass.AccentFill; ((TextBlock)dayB.Child).Foreground = _week ? Glass.Text : Glass.OnAccent; weekB.Background = _week ? Glass.AccentFill : Glass.SoftBg; ((TextBlock)weekB.Child).Foreground = _week ? Glass.OnAccent : Glass.Text; }
             dayB = Glass.Button("日", () => { _week = false; Seg(); Build(); });
             weekB = Glass.Button("週", () => { _week = true; Seg(); Build(); });
             weekB.Margin = new Thickness(4, 0, 12, 0);
@@ -739,7 +729,10 @@ namespace IslandBar
             WindowStartupLocation = WindowStartupLocation.CenterOwner;
             ShowInTaskbar = false;
             FontFamily = DarkUi.Text;
-            Background = new SolidColorBrush(Color.FromRgb(0xF5, 0xF6, 0xF7));
+            Background = DarkUi.Bg;
+            Foreground = DarkUi.Fg;
+            DarkUi.ApplyScrollBarStyle(this);
+            SourceInitialized += (s, e) => DarkUi.DarkTitleBar(this);
             ColorName = block?.Color ?? "green";
             var end = block?.End ?? start.AddHours(1);
             var sp = new StackPanel { Margin = new Thickness(18, 14, 18, 14) };
@@ -769,7 +762,7 @@ namespace IslandBar
                 string n = kv.Key;
                 dots.Add((d, n));
                 d.MouseLeftButtonUp += (s, e) => { ColorName = n; foreach (var (b, nm) in dots) b.BorderThickness = new Thickness(nm == ColorName ? 3 : 0); };
-                d.BorderBrush = Brushes.White;
+                d.BorderBrush = DarkUi.Fg;
                 d.BorderThickness = new Thickness(n == ColorName ? 3 : 0);
                 colors.Children.Add(d);
             }

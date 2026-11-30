@@ -108,7 +108,7 @@ namespace IslandBar
                 Child = new TextBox
                 {
                     Text = t.Text, TextWrapping = TextWrapping.Wrap, IsReadOnly = true, BorderThickness = new Thickness(0),
-                    Background = Brushes.Transparent, Foreground = Brushes.White, FontSize = _compact ? 13 : 14, Padding = new Thickness(0), CaretBrush = Brushes.Transparent
+                    Background = Brushes.Transparent, Foreground = Fg, FontSize = _compact ? 13 : 14, Padding = new Thickness(0), CaretBrush = Brushes.Transparent
                 }
             };
             outer.Children.Add(bubble);
@@ -157,8 +157,8 @@ namespace IslandBar
             g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             _input = new TextBox
             {
-                Background = Brushes.Transparent, Foreground = Brushes.White, BorderThickness = new Thickness(0), FontSize = _compact ? 13 : 14,
-                VerticalContentAlignment = VerticalAlignment.Center, CaretBrush = Brushes.White, Padding = new Thickness(0, 7, 0, 7)
+                Background = Brushes.Transparent, Foreground = Fg, BorderThickness = new Thickness(0), FontSize = _compact ? 13 : 14,
+                VerticalContentAlignment = VerticalAlignment.Center, CaretBrush = Fg, Padding = new Thickness(0, 7, 0, 7)
             };
             var hint = new TextBlock { Text = _compact ? "輸入訊息…" : "輸入訊息，或按住麥克風說話…", Foreground = Dim, FontSize = _input.FontSize, VerticalAlignment = VerticalAlignment.Center, IsHitTestVisible = false, Margin = new Thickness(2, 0, 0, 0) };
             _input.TextChanged += (s, e) => hint.Visibility = _input.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -174,7 +174,7 @@ namespace IslandBar
             g.Children.Add(_micBtn);
 
             var send = RoundButton("", Accent, bs, "送出");
-            ((TextBlock)send.Child).Foreground = Bg;
+            ((TextBlock)send.Child).Foreground = OnAccent;
             send.Margin = new Thickness(5, 0, 0, 0);
             send.MouseLeftButtonUp += (s, e) => Send(_input.Text);
             Grid.SetColumn(send, 2);

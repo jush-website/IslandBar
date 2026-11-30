@@ -55,7 +55,7 @@ namespace IslandBar
             Topmost = true;
             FontFamily = Text;
             FontSize = 13;
-            Foreground = Brushes.White;
+            Foreground = Fg;
             // 文字清晰：對齊實際像素、用適合小字的排版模式
             UseLayoutRounding = true;
             SnapsToDevicePixels = true;
@@ -71,7 +71,7 @@ namespace IslandBar
             var card = new Border
             {
                 Background = Bg, CornerRadius = new CornerRadius(18), Margin = new Thickness(10),
-                BorderBrush = Frozen(0x2A, 0x2A, 0x30), BorderThickness = new Thickness(1)
+                BorderBrush = PanelBorder, BorderThickness = new Thickness(1)
             };
             // 不透明的卡片上可以用 ClearType（透明視窗預設只有灰階反鋸齒）
             RenderOptions.SetClearTypeHint(card, ClearTypeHint.Enabled);
@@ -84,7 +84,7 @@ namespace IslandBar
             header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             var title = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-            title.Children.Add(new Border { Width = 22, Height = 22, CornerRadius = new CornerRadius(11), Background = Accent, Child = Glyph("", 11, Bg), Margin = new Thickness(0, 0, 8, 0) });
+            title.Children.Add(new Border { Width = 22, Height = 22, CornerRadius = new CornerRadius(11), Background = Accent, Child = Glyph("", 11, OnAccent), Margin = new Thickness(0, 0, 8, 0) });
             title.Children.Add(new TextBlock { Text = "IslandBar 助理", FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center });
             header.Children.Add(title);
             var buttons = new StackPanel { Orientation = Orientation.Horizontal };

@@ -53,19 +53,23 @@ namespace IslandBar
         public event Action BackRequested;
         public string CurrentPage => _page;
 
-        private static readonly Brush Bg = Frozen(Color.FromRgb(0x0E, 0x0E, 0x10));
-        private static readonly Brush Side = Frozen(Color.FromRgb(0x15, 0x15, 0x18));
-        private static readonly Brush Card = Frozen(Color.FromRgb(0x1E, 0x1E, 0x22));
-        private static readonly Brush CardHover = Frozen(Color.FromRgb(0x2A, 0x2A, 0x2F));
-        private static readonly Brush Dim = Frozen(Color.FromRgb(0x8E, 0x8E, 0x96));
-        private static readonly Brush Accent = Frozen(Color.FromRgb(0x34, 0xD3, 0xC0));
-        private static readonly Brush OnAccent = Frozen(Color.FromRgb(0x0E, 0x0E, 0x10));
-        private static readonly Brush Good = Frozen(Color.FromRgb(0x30, 0xD1, 0x58));
-        private static readonly Brush Bad = Frozen(Color.FromRgb(0xFF, 0x6B, 0x6B));
+        // 顏色跟著主視窗風格（DarkUi 的筆刷不凍結，換風格會直接變）
+        private static Brush Bg => DarkUi.Page;
+        private static Brush Side => DarkUi.Side;
+        private static Brush Card => DarkUi.Card;
+        private static Brush CardHover => DarkUi.Card2;
+        private static Brush Dim => DarkUi.Dim;
+        private static Brush Accent => DarkUi.Accent;
+        private static Brush AccentText => DarkUi.AccentText;
+        private static Brush OnAccent => DarkUi.OnAccent;
+        private static Brush Good => DarkUi.Good;
+        private static Brush Bad => DarkUi.Bad;
+        private static Brush Fg => DarkUi.Fg;
 
         /// <summary>設定的分頁（照用途分組；group 是左邊的小標題）</summary>
         public static readonly (string id, string glyph, string title, string group)[] Pages =
         {
+            ("theme", "\uE771", "風格與背景", "主視窗"),
             ("appearance", "\uE790", "外觀與位置", "動態島"),
             ("island", "\uE8A1", "動態島內容", "動態島"),
             ("notify", "\uEA8F", "通知", "動態島"),
@@ -113,15 +117,21 @@ namespace IslandBar
 
             ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(210) });
             ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            var side = new Border { Background = Side, Child = new ScrollViewer { Content = _nav, VerticalScrollBarVisibility = ScrollBarVisibility.Auto } };
+            var side = new Border { Background = Side, BorderBrush = DarkUi.PanelBorder, BorderThickness = new Thickness(0, 0, 1, 0), Child = new ScrollViewer { Content = _nav, VerticalScrollBarVisibility = ScrollBarVisibility.Auto } };
             Children.Add(side);
-            Grid.SetColumn(_scroll, 1);
-            Children.Add(_scroll);
+            // 內容放在一張大卡片上（毛玻璃風格時浮在背景圖上）
+            var content = new Border
+            {
+                Background = DarkUi.Panel, BorderBrush = DarkUi.PanelBorder, BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(16), Margin = new Thickness(14), Child = _scroll
+            };
+            Grid.SetColumn(content, 1);
+            Children.Add(content);
 
             // 搜尋設定：打字就列出符合的設定，點一下跳過去
             _searchInput = new TextBox
             {
-                Background = Brushes.Transparent, BorderThickness = new Thickness(0), Foreground = Brushes.White, CaretBrush = Accent,
+                Background = Brushes.Transparent, BorderThickness = new Thickness(0), Foreground = Fg, CaretBrush = Accent,
                 Padding = new Thickness(26, 6, 8, 6), FontSize = 13, VerticalContentAlignment = VerticalAlignment.Center
             };
             var hint = new TextBlock { Text = "搜尋設定（例如：快捷鍵、電量）", Foreground = Dim, FontSize = 12.5, IsHitTestVisible = false, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(28, 0, 0, 0) };
@@ -171,8 +181,8 @@ namespace IslandBar
                         var pt = tb.TranslatePoint(new Point(0, 0), page);
                         _scroll.ScrollToVerticalOffset(Math.Max(0, pt.Y - 12));
                         // 標題閃一下，讓人知道跳到哪
-                        var anim = new System.Windows.Media.Animation.ColorAnimation(Color.FromRgb(0x34, 0xD3, 0xC0), Colors.White, TimeSpan.FromMilliseconds(1600));
-                        var br = new SolidColorBrush(Colors.White);
+                        var anim = new System.Windows.Media.Animation.ColorAnimation(DarkUi.Accent.Color, DarkUi.Fg.Color, TimeSpan.FromMilliseconds(1600));
+                        var br = new SolidColorBrush(DarkUi.Fg.Color);
                         tb.Foreground = br;
                         br.BeginAnimation(SolidColorBrush.ColorProperty, anim);
                         return;
@@ -188,8 +198,8 @@ namespace IslandBar
             _nav.Children.Clear();
             var back = new Border { Padding = new Thickness(10, 8, 10, 8), CornerRadius = new CornerRadius(10), Margin = new Thickness(0, 0, 0, 12), Cursor = Cursors.Hand, Background = Brushes.Transparent };
             var bsp = new StackPanel { Orientation = Orientation.Horizontal };
-            bsp.Children.Add(new TextBlock { Text = "\uE72B", FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"), FontSize = 13, Width = 26, VerticalAlignment = VerticalAlignment.Center, Foreground = Accent });
-            bsp.Children.Add(new TextBlock { Text = "回到對話", VerticalAlignment = VerticalAlignment.Center, Foreground = Accent });
+            bsp.Children.Add(new TextBlock { Text = "\uE72B", FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"), FontSize = 13, Width = 26, VerticalAlignment = VerticalAlignment.Center, Foreground = AccentText });
+            bsp.Children.Add(new TextBlock { Text = "回到對話", VerticalAlignment = VerticalAlignment.Center, Foreground = AccentText });
             back.Child = bsp;
             back.MouseEnter += (s, e) => back.Background = Card;
             back.MouseLeave += (s, e) => back.Background = Brushes.Transparent;
@@ -220,6 +230,7 @@ namespace IslandBar
         {
             switch (id)
             {
+                case "theme": BuildTheme(page); break;
                 case "island": BuildIsland(page); break;
                 case "notify": BuildNotify(page); break;
                 case "devices": BuildDevices(page); break;
@@ -240,14 +251,14 @@ namespace IslandBar
         {
             bool active = id == _page;
             var sp = new StackPanel { Orientation = Orientation.Horizontal };
-            sp.Children.Add(new TextBlock { Text = glyph, FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"), FontSize = 14, VerticalAlignment = VerticalAlignment.Center, Width = 28, Foreground = active ? Accent : Brushes.White });
+            sp.Children.Add(new TextBlock { Text = glyph, FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"), FontSize = 14, VerticalAlignment = VerticalAlignment.Center, Width = 28, Foreground = active ? AccentText : Fg });
             sp.Children.Add(new TextBlock { Text = title, VerticalAlignment = VerticalAlignment.Center });
             var b = new Border
             {
                 Child = sp, Padding = new Thickness(12, 9, 12, 9), CornerRadius = new CornerRadius(10), Margin = new Thickness(0, 1, 0, 1),
                 Background = active ? Card : Brushes.Transparent, Cursor = Cursors.Hand
             };
-            b.MouseEnter += (s, e) => { if (id != _page) b.Background = Frozen(Color.FromRgb(0x1B, 0x1B, 0x1F)); };
+            b.MouseEnter += (s, e) => { if (id != _page) b.Background = DarkUi.Hover; };
             b.MouseLeave += (s, e) => { if (id != _page) b.Background = Brushes.Transparent; };
             b.MouseLeftButtonUp += (s, e) => ShowSection(id);
             return b;
@@ -259,6 +270,137 @@ namespace IslandBar
             S.Save();
             _applyTimer.Stop();
             _applyTimer.Start();
+        }
+
+        // ================================================================
+        //  主視窗風格
+        // ================================================================
+
+        private void BuildTheme(StackPanel p)
+        {
+            p.Children.Add(PageTitle("風格與背景"));
+            p.Children.Add(Note("首頁、設定、對話這個主視窗（還有動態島旁的對話小窗）的樣子，點一下就套用。動態島本身不會變。"));
+
+            // ---- 風格 ----
+            p.Children.Add(Heading("風格"));
+            var themes = new WrapPanel();
+            foreach (var t in UiTheme.Themes)
+            {
+                var tt = t;
+                themes.Children.Add(ThemeTile(UiTheme.Preview(t, UiTheme.AccentFor(t, S.HubAccent)), t.Name, t.Desc, UiTheme.Find(S.HubTheme) == t,
+                    () => { S.HubTheme = tt.Id; ApplyTheme(); }));
+            }
+            p.Children.Add(themes);
+
+            // ---- 強調色 ----
+            p.Children.Add(Heading("強調色", 18));
+            var accents = new WrapPanel { Margin = new Thickness(0, 4, 0, 0) };
+            var cur = UiTheme.Find(S.HubTheme);
+            foreach (var (id, name, light, dark) in UiTheme.Accents)
+            {
+                string aid = id;
+                bool on = (S.HubAccent ?? "teal") == id;
+                var col = cur.Dark ? dark : light;
+                var sp = new StackPanel { Margin = new Thickness(0, 0, 14, 4) };
+                var dot = new Border
+                {
+                    Width = 34, Height = 34, CornerRadius = new CornerRadius(17), Background = new SolidColorBrush(col), Cursor = Cursors.Hand,
+                    BorderBrush = DarkUi.Fg, BorderThickness = new Thickness(on ? 3 : 0), ToolTip = name,
+                    Child = on ? new TextBlock { Text = "\uE73E", FontFamily = DarkUi.Icons, FontSize = 13, Foreground = DarkUi.OnAccent, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center } : null
+                };
+                dot.MouseLeftButtonUp += (s, e) => { S.HubAccent = aid; ApplyTheme(); };
+                sp.Children.Add(dot);
+                sp.Children.Add(new TextBlock { Text = name, FontSize = 11.5, Foreground = on ? Fg : Dim, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 4, 0, 0) });
+                accents.Children.Add(sp);
+            }
+            p.Children.Add(accents);
+
+            // ---- 背景 ----
+            p.Children.Add(Heading("背景", 18));
+            if (!cur.Glass) p.Children.Add(Note("目前的風格不用背景圖；換成「淺色毛玻璃」或「深色毛玻璃」就看得到。"));
+            var bgs = new WrapPanel { Opacity = cur.Glass ? 1 : 0.55 };
+            foreach (var (id, name, stops) in UiTheme.Backgrounds)
+            {
+                string bid = id;
+                Brush fill = null;
+                string sub = null;
+                if (stops != null) fill = UiTheme.Gradient(stops);
+                else if (id == "wallpaper")
+                {
+                    var wp = PlannerStore.WallpaperPath();
+                    var img = wp != null ? UiTheme.LoadImage(wp, 240) : null;
+                    if (img != null) fill = new ImageBrush(img) { Stretch = Stretch.UniformToFill };
+                    else sub = "讀不到桌布";
+                }
+                else if (id == "custom")
+                {
+                    var img = !string.IsNullOrEmpty(S.HubBackgroundImage) && File.Exists(S.HubBackgroundImage) ? UiTheme.LoadImage(S.HubBackgroundImage, 240) : null;
+                    if (img != null) { fill = new ImageBrush(img) { Stretch = Stretch.UniformToFill }; sub = Path.GetFileName(S.HubBackgroundImage); }
+                    else sub = "選一張自己的圖";
+                }
+                var pic = new Border { Width = 132, Height = 74, CornerRadius = new CornerRadius(10), Background = fill ?? Card };
+                if (fill == null) pic.Child = new TextBlock { Text = id == "custom" ? "\uE710" : "\uE91B", FontFamily = DarkUi.Icons, FontSize = 20, Foreground = Dim, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+                bool on = (S.HubBackground ?? "wallpaper") == id;
+                bgs.Children.Add(ThemeTile(pic, name, sub, on, () =>
+                {
+                    if (bid == "custom")
+                    {
+                        var dlg = new Microsoft.Win32.OpenFileDialog { Title = "選一張背景圖", Filter = "圖片|*.jpg;*.jpeg;*.png;*.bmp;*.webp|所有檔案|*.*" };
+                        if (!string.IsNullOrEmpty(S.HubBackgroundImage) && File.Exists(S.HubBackgroundImage)) dlg.InitialDirectory = Path.GetDirectoryName(S.HubBackgroundImage);
+                        if (dlg.ShowDialog(Window.GetWindow(this)) != true) return;
+                        S.HubBackgroundImage = dlg.FileName;
+                    }
+                    S.HubBackground = bid;
+                    if (!UiTheme.Find(S.HubTheme).Glass) S.HubTheme = UiTheme.Find(S.HubTheme).Dark ? "glass-dark" : "glass-light";   // 選背景就換成看得到背景的風格
+                    ApplyTheme();
+                }, 148));
+            }
+            p.Children.Add(bgs);
+
+            p.Children.Add(Labeled("背景模糊度（桌布、自選圖片）", Segmented(new[] { ("很模糊", 0), ("柔和", 1), ("清楚", 2) }, Math.Clamp(S.HubBlur, 0, 2), v => { S.HubBlur = v; ApplyTheme(false); })));
+            p.Children.Add(Labeled("卡片透明度（毛玻璃風格）", Segmented(new[] { ("比較透", 0), ("標準", 1), ("比較實", 2) }, Math.Clamp(S.HubCardOpacity, 0, 2), v => { S.HubCardOpacity = v; ApplyTheme(false); })));
+
+            var reset = MakeButton("恢復預設", false);
+            reset.Margin = new Thickness(0, 18, 0, 0);
+            reset.Click += (s, e) =>
+            {
+                S.HubTheme = "glass-light"; S.HubAccent = "teal"; S.HubBackground = "wallpaper"; S.HubBlur = 1; S.HubCardOpacity = 1;
+                ApplyTheme();
+            };
+            p.Children.Add(reset);
+        }
+
+        /// <summary>套用風格；rebuild＝重畫這一頁（選取框、預覽的顏色要更新）</summary>
+        private void ApplyTheme(bool rebuild = true)
+        {
+            S.Save();
+            UiTheme.Apply(S);
+            if (!rebuild || _page != "theme" || _searching) return;
+            double off = _scroll.VerticalOffset;
+            ShowSection("theme");
+            Dispatcher.BeginInvoke(new Action(() => _scroll.ScrollToVerticalOffset(off)), DispatcherPriority.Loaded);
+        }
+
+        /// <summary>風格／背景的小卡：預覽圖＋名字＋說明，選到的有框</summary>
+        private static Border ThemeTile(FrameworkElement preview, string name, string desc, bool selected, Action click, double width = 160)
+        {
+            var sp = new StackPanel();
+            preview.HorizontalAlignment = HorizontalAlignment.Center;
+            sp.Children.Add(preview);
+            var nameRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(2, 7, 0, 0) };
+            if (selected) nameRow.Children.Add(new TextBlock { Text = "\uE73E ", FontFamily = DarkUi.Icons, FontSize = 11, Foreground = AccentText, VerticalAlignment = VerticalAlignment.Center });
+            nameRow.Children.Add(new TextBlock { Text = name, FontSize = 12.5, FontWeight = selected ? FontWeights.SemiBold : FontWeights.Normal });
+            sp.Children.Add(nameRow);
+            if (!string.IsNullOrEmpty(desc)) sp.Children.Add(new TextBlock { Text = desc, FontSize = 11, Foreground = Dim, TextWrapping = TextWrapping.Wrap, TextTrimming = TextTrimming.CharacterEllipsis, MaxHeight = 30, Margin = new Thickness(2, 1, 0, 0) });
+            var b = new Border
+            {
+                Width = width, Padding = new Thickness(8), Margin = new Thickness(0, 6, 10, 4), CornerRadius = new CornerRadius(14), Cursor = Cursors.Hand,
+                Background = selected ? CardHover : Card, BorderBrush = selected ? Accent : Brushes.Transparent, BorderThickness = new Thickness(2), Child = sp
+            };
+            b.MouseEnter += (s, e) => { if (!selected) b.Background = CardHover; };
+            b.MouseLeave += (s, e) => { if (!selected) b.Background = Card; };
+            b.MouseLeftButtonUp += (s, e) => click();
+            return b;
         }
 
         // ================================================================
@@ -330,7 +472,7 @@ namespace IslandBar
             foreach (var (group, label) in labels)
             {
                 string name = label;
-                var cb = new CheckBox { Content = name, IsChecked = !S.HiddenItems.Contains(name), Foreground = Brushes.White, Margin = new Thickness(0, 4, 18, 4), MinWidth = 150 };
+                var cb = new CheckBox { Content = name, IsChecked = !S.HiddenItems.Contains(name), Foreground = Fg, Margin = new Thickness(0, 4, 18, 4), MinWidth = 150 };
                 cb.Click += (s, e) =>
                 {
                     if (cb.IsChecked == true) S.HiddenItems.Remove(name);
@@ -785,7 +927,7 @@ namespace IslandBar
                 var mark = new TextBlock { Text = l.Ok == true ? "✓" : l.Ok == false ? "✗" : "•", Width = 18, FontWeight = FontWeights.SemiBold, Foreground = l.Ok == true ? Good : l.Ok == false ? Bad : Dim };
                 DockPanel.SetDock(mark, Dock.Left);
                 row.Children.Add(mark);
-                row.Children.Add(new TextBlock { Text = l.Text, TextWrapping = TextWrapping.Wrap, FontSize = 12.5, Foreground = l.Ok == false ? Brushes.White : Dim });
+                row.Children.Add(new TextBlock { Text = l.Text, TextWrapping = TextWrapping.Wrap, FontSize = 12.5, Foreground = l.Ok == false ? Fg : Dim });
                 diagList.Children.Add(row);
             }
             diagBtn.Click += async (s, e) =>
@@ -1125,7 +1267,7 @@ namespace IslandBar
         {
             bool on = false;
             try { on = installed(); } catch { }
-            var cb = new CheckBox { Content = text, IsChecked = on, Foreground = Brushes.White, Margin = new Thickness(0, 6, 0, 0) };
+            var cb = new CheckBox { Content = text, IsChecked = on, Foreground = Fg, Margin = new Thickness(0, 6, 0, 0) };
             cb.Click += (s, e) =>
             {
                 try
@@ -1310,7 +1452,7 @@ namespace IslandBar
             p.Children.Add(Check("錄滑鼠游標", S.RecordCursor, v => { S.RecordCursor = v; Changed(); }));
             p.Children.Add(Labeled("每秒張數", Segmented(new[] { ("30（檔案小、順）", 0), ("60（遊戲、捲動更順）", 1) }, S.RecordFps == 60 ? 1 : 0, v => { S.RecordFps = v == 1 ? 60 : 30; Changed(); })));
             p.Children.Add(Labeled("解析度", Segmented(new[] { ("最多 1080p（建議）", 0), ("原始解析度（2K／4K 很吃電腦）", 1) }, S.RecordFullResolution ? 1 : 0, v => { S.RecordFullResolution = v == 1; Changed(); })));
-            var recFolder = new TextBlock { Foreground = Brushes.White, FontSize = 12.5, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 6, 0, 0) };
+            var recFolder = new TextBlock { Foreground = Fg, FontSize = 12.5, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 6, 0, 0) };
             void ShowRecFolder() { string f = string.IsNullOrWhiteSpace(S.RecordFolder) ? Services.ScreenRecorder.DefaultFolder() : S.RecordFolder; recFolder.Text = "存到：" + f; recFolder.ToolTip = f; }
             ShowRecFolder();
             p.Children.Add(recFolder);
@@ -1337,7 +1479,7 @@ namespace IslandBar
             // ---- 手機傳檔 ----
             p.Children.Add(Heading("手機傳檔", 24));
             p.Children.Add(Note("手機和電腦連同一個 Wi-Fi，在動態島「快速設定 → 手機傳檔」（或系統匣、或把檔案拖到動態島選「手機」）打開 QR code，手機相機掃一下就能互傳照片、檔案和文字，不用線、不用裝 App。只在區域網路裡傳，網址每次都不一樣，10 分鐘沒動作自動關閉。第一次用時 Windows 會問防火牆，請允許「私人網路」。"));
-            var shareFolder = new TextBlock { Foreground = Brushes.White, FontSize = 12.5, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 6, 0, 0) };
+            var shareFolder = new TextBlock { Foreground = Fg, FontSize = 12.5, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 6, 0, 0) };
             void ShowFolder() { string f = _h.PhoneShareFolder?.Invoke() ?? ""; shareFolder.Text = "收到的檔案存到：" + f; shareFolder.ToolTip = f; }
             ShowFolder();
             p.Children.Add(shareFolder);
@@ -1553,7 +1695,7 @@ namespace IslandBar
                     var row = new Grid { Margin = new Thickness(0, 1, 0, 1), MaxWidth = 420, HorizontalAlignment = HorizontalAlignment.Left };
                     row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(260) });
                     row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-                    var cb = new CheckBox { Content = new TextBlock { Text = name }, IsChecked = shown, Foreground = shown ? Brushes.White : Dim, VerticalAlignment = VerticalAlignment.Center };
+                    var cb = new CheckBox { Content = new TextBlock { Text = name }, IsChecked = shown, Foreground = shown ? Fg : Dim, VerticalAlignment = VerticalAlignment.Center };
                     cb.Click += (s, e) =>
                     {
                         var list = (S.IslandTabs ?? new List<string>()).ToList();
@@ -1575,7 +1717,7 @@ namespace IslandBar
                             {
                                 Width = 26, Height = 22, CornerRadius = new CornerRadius(6), Background = can ? Card : Brushes.Transparent, Margin = new Thickness(4, 0, 0, 0),
                                 Cursor = can ? Cursors.Hand : Cursors.Arrow, ToolTip = tip,
-                                Child = new TextBlock { Text = glyph, FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"), FontSize = 10, Foreground = can ? Brushes.White : Card, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center }
+                                Child = new TextBlock { Text = glyph, FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"), FontSize = 10, Foreground = can ? Fg : Card, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center }
                             };
                             if (can)
                             {
@@ -1605,10 +1747,10 @@ namespace IslandBar
         private TextBlock PageLink(string text, string page, string anchor)
         {
             var t = DarkUi.LinkButton(text);
-            t.Foreground = Accent;
+            t.Foreground = AccentText;
             t.FontSize = 12.5;
             t.Margin = new Thickness(0, 6, 0, 0);
-            t.MouseLeave += (s, e) => t.Foreground = Accent;
+            t.MouseLeave += (s, e) => t.Foreground = AccentText;
             t.MouseLeftButtonUp += (s, e) => ShowPage(page, anchor);
             return t;
         }
@@ -1632,7 +1774,7 @@ namespace IslandBar
 
         private static CheckBox Check(string text, bool value, Action<bool> changed)
         {
-            var cb = new CheckBox { Content = new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap }, IsChecked = value, Foreground = Brushes.White, Margin = new Thickness(0, 6, 0, 0) };
+            var cb = new CheckBox { Content = new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap }, IsChecked = value, Foreground = Fg, Margin = new Thickness(0, 6, 0, 0) };
             cb.Click += (s, e) => changed(cb.IsChecked == true);
             return cb;
         }
@@ -1662,7 +1804,7 @@ namespace IslandBar
                 {
                     bool on = sel.HasValue && EqualityComparer<T>.Default.Equals(v, sel.Value);
                     b.Background = on ? Accent : Card;
-                    if (b.Child is TextBlock tb) tb.Foreground = on ? OnAccent : Brushes.White;
+                    if (b.Child is TextBlock tb) tb.Foreground = on ? OnAccent : Fg;
                 }
             }
             foreach (var (text, value) in options)
@@ -1687,7 +1829,7 @@ namespace IslandBar
             var b = new Button
             {
                 Content = text, Padding = new Thickness(14, 6, 14, 6), Margin = new Thickness(0, 8, 8, 0),
-                Background = primary ? Accent : Card, Foreground = primary ? OnAccent : Brushes.White, FontWeight = primary ? FontWeights.SemiBold : FontWeights.Normal, BorderThickness = new Thickness(0), Cursor = Cursors.Hand,
+                Background = primary ? Accent : Card, Foreground = primary ? OnAccent : Fg, FontWeight = primary ? FontWeights.SemiBold : FontWeights.Normal, BorderThickness = new Thickness(0), Cursor = Cursors.Hand,
                 HorizontalAlignment = HorizontalAlignment.Left
             };
             // 預設按鈕樣式的滑鼠移上去會變白底，換成簡單的圓角樣式

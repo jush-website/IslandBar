@@ -35,6 +35,7 @@ namespace IslandBar
 
         // 設定模式
         private SettingsView _settings;
+        private UIElement _bgLayer;
         public bool InSettings => _settings != null;
 
         private static readonly Size ChatSize = new Size(900, 620);
@@ -51,8 +52,8 @@ namespace IslandBar
             MinWidth = 640;
             MinHeight = 440;
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
-            Background = Bg;
-            Foreground = Brushes.White;
+            Background = DarkUi.Bg;
+            Foreground = DarkUi.Fg;
             FontFamily = Text;
             FontSize = 13.5;
             UseLayoutRounding = true;
@@ -72,7 +73,8 @@ namespace IslandBar
             _content.Background = Brushes.Transparent;
             Grid.SetColumn(_content, 1);
             _chatMode.Children.Add(_content);
-            _root.Children.Add(Glass.Background());   // 淺色毛玻璃的底：模糊的桌布
+            _bgLayer = UiTheme.BuildBackground();   // 毛玻璃風格的底：模糊的桌布／漸層
+            _root.Children.Add(_bgLayer);
             _root.Children.Add(_chatMode);
             Content = _root;
 
@@ -83,8 +85,10 @@ namespace IslandBar
             }
             _remTimer.Tick += (s, e) => { if (_page == "reminders" && !InSettings) RefreshReminders(); };
             _remTimer.Start();
+            UiTheme.Changed += OnThemeChanged;
             Closed += (s, e) =>
             {
+                UiTheme.Changed -= OnThemeChanged;
                 _settings?.Detach();
                 _chatPanel?.Detach();
                 if (_a != null)
@@ -96,6 +100,17 @@ namespace IslandBar
             };
             ShowPage("home");
             _ = RefreshBrainAsync();
+        }
+
+        /// <summary>換了主視窗風格：換背景、標題列，重畫目前的分頁</summary>
+        private void OnThemeChanged()
+        {
+            int i = _root.Children.IndexOf(_bgLayer);
+            _bgLayer = UiTheme.BuildBackground();
+            if (i >= 0) { _root.Children.RemoveAt(i); _root.Children.Insert(i, _bgLayer); }
+            else _root.Children.Insert(0, _bgLayer);
+            DarkTitleBar(this);
+            if (!InSettings) ShowPage(_page);
         }
 
         // ================================================================
@@ -166,14 +181,20 @@ namespace IslandBar
         {
             var dock = new DockPanel { LastChildFill = true };
             var top = new StackPanel { Margin = new Thickness(14, 18, 14, 0) };
-            var brand = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(6, 0, 0, 18) };
-            var logo = new Border { Width = 30, Height = 30, CornerRadius = new CornerRadius(15), Background = Glass.AccentFill, Margin = new Thickness(0, 0, 10, 0), Child = Glyph("", 14, Brushes.White) };
+            var brand = new StackPanel { Orientation = Orientation.Horizontal };
+            var brandRow = new DockPanel { Margin = new Thickness(6, 0, 0, 18) };
+            var logo = new Border { Width = 30, Height = 30, CornerRadius = new CornerRadius(15), Background = DarkUi.Accent, Margin = new Thickness(0, 0, 10, 0), Child = Glyph("", 14, DarkUi.OnAccent) };
             brand.Children.Add(logo);
             var bt = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
             bt.Children.Add(new TextBlock { Text = "IslandBar", FontSize = 15, FontWeight = FontWeights.SemiBold });
             bt.Children.Add(new TextBlock { Text = "我的每一天", FontSize = 11, Foreground = Glass.Sub });
             brand.Children.Add(bt);
-            top.Children.Add(brand);
+            var themeBtn = IconButton("\uE771", "換主視窗風格", () => ShowSettings("theme"), 30, 15);
+            themeBtn.VerticalAlignment = VerticalAlignment.Center;
+            DockPanel.SetDock(themeBtn, Dock.Right);
+            brandRow.Children.Add(themeBtn);
+            brandRow.Children.Add(brand);
+            top.Children.Add(brandRow);
             top.Children.Add(_nav);
             DockPanel.SetDock(top, Dock.Top);
 
@@ -210,7 +231,7 @@ namespace IslandBar
             dock.Children.Add(bottom);
             dock.Children.Add(top);
             dock.Children.Add(new Border());
-            var side = new Border { Background = Glass.F(0x8C, 0xFF, 0xFF, 0xFF), BorderBrush = Glass.CardBorder, BorderThickness = new Thickness(0, 0, 1, 0), Child = dock };
+            var side = new Border { Background = DarkUi.Side, BorderBrush = DarkUi.PanelBorder, BorderThickness = new Thickness(0, 0, 1, 0), Child = dock };
             TextElement.SetForeground(side, Glass.Text);
             return side;
         }
@@ -233,7 +254,7 @@ namespace IslandBar
                 sp.Children.Add(new TextBlock { Text = glyph, FontFamily = Icons, FontSize = 14, Width = 28, VerticalAlignment = VerticalAlignment.Center, Foreground = on ? Glass.AccentText : Glass.Sub });
                 sp.Children.Add(new TextBlock { Text = title, VerticalAlignment = VerticalAlignment.Center, FontWeight = on ? FontWeights.SemiBold : FontWeights.Normal });
                 if (id == "reminders" && _a != null && _a.Reminders.Count > 0)
-                    sp.Children.Add(new Border { Background = Glass.AccentFill, CornerRadius = new CornerRadius(8), Padding = new Thickness(6, 0, 6, 1), Margin = new Thickness(8, 0, 0, 0), Child = new TextBlock { Text = _a.Reminders.Count.ToString(), FontSize = 11, Foreground = Brushes.White, FontWeight = FontWeights.SemiBold } });
+                    sp.Children.Add(new Border { Background = Glass.AccentFill, CornerRadius = new CornerRadius(8), Padding = new Thickness(6, 0, 6, 1), Margin = new Thickness(8, 0, 0, 0), Child = new TextBlock { Text = _a.Reminders.Count.ToString(), FontSize = 11, Foreground = Glass.OnAccent, FontWeight = FontWeights.SemiBold } });
                 var b = new Border { Child = sp, Padding = new Thickness(12, 9, 12, 9), CornerRadius = new CornerRadius(10), Margin = new Thickness(0, 1, 0, 1), Background = on ? Glass.CardBg : Brushes.Transparent, Cursor = Cursors.Hand };
                 string pid = id;
                 b.MouseEnter += (s, e) => { if (pid != _page) b.Background = Glass.SoftBg; };
@@ -284,10 +305,10 @@ namespace IslandBar
             var g = new Grid { Margin = new Thickness(14) };
             g.Children.Add(new Border
             {
-                Background = Bg, CornerRadius = new CornerRadius(16),
+                Background = DarkUi.Panel, CornerRadius = new CornerRadius(16),
                 Effect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 24, ShadowDepth = 4, Opacity = 0.18, Color = Colors.Black }
             });
-            g.Children.Add(new Border { Background = Bg, CornerRadius = new CornerRadius(16), Child = child });
+            g.Children.Add(new Border { Background = DarkUi.Panel, BorderBrush = DarkUi.PanelBorder, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(16), Child = child });
             return g;
         }
 
@@ -367,7 +388,7 @@ namespace IslandBar
                 g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
                 var info = new StackPanel();
                 info.Children.Add(new TextBlock { Text = r.Text, FontSize = 15, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap });
-                info.Children.Add(new TextBlock { Text = $"{r.Due:HH:mm} · 還有 {(left.TotalHours >= 1 ? $"{(int)left.TotalHours}:{left.Minutes:00}:{left.Seconds:00}" : $"{left.Minutes:00}:{left.Seconds:00}")}", Foreground = Accent, FontSize = 12.5, Margin = new Thickness(0, 3, 0, 0) });
+                info.Children.Add(new TextBlock { Text = $"{r.Due:HH:mm} · 還有 {(left.TotalHours >= 1 ? $"{(int)left.TotalHours}:{left.Minutes:00}:{left.Seconds:00}" : $"{left.Minutes:00}:{left.Seconds:00}")}", Foreground = AccentText, FontSize = 12.5, Margin = new Thickness(0, 3, 0, 0) });
                 g.Children.Add(info);
                 var cancel = LinkButton("取消");
                 var rr = r;

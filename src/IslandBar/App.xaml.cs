@@ -93,6 +93,7 @@ namespace IslandBar
             if (Array.IndexOf(e.Args, "--restarted") >= 0) Log.Write("（自動重新啟動：" + string.Join(" ", e.Args) + "）");
 
             _settings = AppSettings.Load();
+            UiTheme.Apply(_settings);   // 主視窗風格（要在任何視窗建立前）
             _window = new MainWindow(_settings);
             _window.SettingsChanged += () => SyncMenu();
             _window.Converted += path => AddRecent(path);
@@ -212,6 +213,7 @@ namespace IslandBar
             reload.Click += (s, e) =>
             {
                 _settings = AppSettings.Load();
+                UiTheme.Apply(_settings);
                 _window?.ApplySettings(_settings);
                 // 小工具 / 雷達視窗拿的是舊的設定物件，重開
                 CloseWidgets();

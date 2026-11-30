@@ -172,6 +172,18 @@ namespace IslandBar
         /// <summary>點對話小窗旁邊（別的程式、桌面）就自動收起</summary>
         public bool ChatDockAutoClose { get; set; } = true;
 
+        /// <summary>主視窗（首頁、設定、對話）的風格：glass-light / glass-dark / dark / light / midnight / paper</summary>
+        public string HubTheme { get; set; } = "glass-light";
+        /// <summary>強調色：teal / blue / purple / pink / orange / green / red / gold</summary>
+        public string HubAccent { get; set; } = "teal";
+        /// <summary>毛玻璃風格的背景：wallpaper（Windows 桌布）/ 漸層名稱 / custom（自選圖片）</summary>
+        public string HubBackground { get; set; } = "wallpaper";
+        public string HubBackgroundImage { get; set; } = "";
+        /// <summary>背景模糊：0 很模糊、1 柔和、2 清楚</summary>
+        public int HubBlur { get; set; } = 1;
+        /// <summary>卡片透明度：0 較透、1 標準、2 較實</summary>
+        public int HubCardOpacity { get; set; } = 1;
+
         /// <summary>語音助理：按住說話鍵說話，放開就執行</summary>
         public bool AssistantEnabled { get; set; } = true;
         /// <summary>說話鍵（Windows 虛擬鍵碼；0xA3＝右 Ctrl，5／6＝滑鼠側鍵）</summary>

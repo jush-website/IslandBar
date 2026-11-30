@@ -11,7 +11,7 @@ using System.Windows.Media.Effects;
 using System.Windows.Media.Imaging;
 using System.Windows.Shapes;
 using IslandBar.Services;
-using static IslandBar.DarkUi;
+using static IslandBar.IslandDark;
 
 namespace IslandBar
 {

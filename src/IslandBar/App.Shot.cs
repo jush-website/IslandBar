@@ -141,6 +141,32 @@ namespace IslandBar
                     _hub.ShowPage("chat");
                     await Task.Delay(800);
                     Save((Visual)_hub.Content, Path.Combine(dir, "hub-chat-glass.png"));
+                    // 主視窗風格：每一種都拍首頁，幾種再拍設定、對話
+                    foreach (var (theme, accent, bg) in new[] { ("glass-light", "teal", "wallpaper"), ("glass-dark", "purple", "aurora"), ("dark", "teal", "wallpaper"), ("light", "blue", "wallpaper"), ("midnight", "pink", "wallpaper"), ("paper", "orange", "wallpaper"), ("glass-light", "green", "sakura") })
+                    {
+                        _settings.HubTheme = theme; _settings.HubAccent = accent; _settings.HubBackground = bg;
+                        UiTheme.Apply(_settings);
+                        string tag = theme + "-" + accent + "-" + bg;
+                        _hub.ShowPage("home");
+                        await Task.Delay(900);
+                        Save((Visual)_hub.Content, Path.Combine(dir, "theme-" + tag + "-home.png"));
+                        if (theme is "glass-dark" or "paper" or "light")
+                        {
+                            _hub.ShowPage(theme == "glass-dark" ? "planner" : "chat");
+                            await Task.Delay(800);
+                            Save((Visual)_hub.Content, Path.Combine(dir, "theme-" + tag + "-page.png"));
+                        }
+                        if (theme is "glass-light" or "glass-dark" or "dark" or "paper")
+                        {
+                            _hub.ShowSettings(theme == "dark" ? "assistant" : "theme");
+                            await Task.Delay(1200);
+                            Save((Visual)_hub.Content, Path.Combine(dir, "theme-" + tag + "-settings.png"));
+                            _hub.ShowChat("home");
+                            await Task.Delay(500);
+                        }
+                    }
+                    _settings.HubTheme = "glass-light"; _settings.HubAccent = "teal"; _settings.HubBackground = "wallpaper";
+                    UiTheme.Apply(_settings);
                     _hub.Close();
                     asst.ClearHistory();
                     File.WriteAllText(Path.Combine(dir, "voice-rules.txt"), string.Join("\n", RuleSamples()));

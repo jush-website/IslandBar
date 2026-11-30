@@ -267,7 +267,7 @@ namespace IslandBar
             ShowInTaskbar = false;
             Topmost = true;
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
-            FontFamily = DarkUi.Text;
+            FontFamily = IslandDark.Text;
             Foreground = Brushes.White;
             TextOptions.SetTextFormattingMode(this, TextFormattingMode.Display);
             ToCloud = cloud;
@@ -277,8 +277,8 @@ namespace IslandBar
             var head = new Grid { Background = Brushes.Transparent, Margin = new Thickness(0, 0, 0, 8), Cursor = Cursors.SizeAll };
             head.Children.Add(new TextBlock { Text = "新增提醒", FontSize = 14, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center });
             var close = new Border { Width = 26, Height = 26, CornerRadius = new CornerRadius(13), Background = Brushes.Transparent, Cursor = Cursors.Hand, HorizontalAlignment = HorizontalAlignment.Right, ToolTip = "關閉（Esc）",
-                                     Child = new TextBlock { Text = "", FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"), FontSize = 11, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Foreground = DarkUi.Dim } };
-            close.MouseEnter += (s, e) => close.Background = DarkUi.Card2;
+                                     Child = new TextBlock { Text = "", FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"), FontSize = 11, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Foreground = IslandDark.Dim } };
+            close.MouseEnter += (s, e) => close.Background = IslandDark.Card2;
             close.MouseLeave += (s, e) => close.Background = Brushes.Transparent;
             close.MouseLeftButtonDown += (s, e) => e.Handled = true;   // 不要變成拖動
             close.MouseLeftButtonUp += (s, e) => { e.Handled = true; Cancel(); };
@@ -286,14 +286,14 @@ namespace IslandBar
             head.MouseLeftButtonDown += (s, e) => { if (e.OriginalSource is DependencyObject d && IsInside(d, close)) return; try { DragMove(); } catch { } };
             sp.Children.Add(head);
 
-            sp.Children.Add(new TextBlock { Text = "要提醒什麼（可以空白＝只計時）", Foreground = DarkUi.Dim, FontSize = 11.5, Margin = new Thickness(0, 0, 0, 4) });
+            sp.Children.Add(new TextBlock { Text = "要提醒什麼（可以空白＝只計時）", Foreground = IslandDark.Dim, FontSize = 11.5, Margin = new Thickness(0, 0, 0, 4) });
             _text = Box();
             sp.Children.Add(_text);
-            sp.Children.Add(new TextBlock { Text = "什麼時候", Foreground = DarkUi.Dim, FontSize = 11.5, Margin = new Thickness(0, 10, 0, 4) });
+            sp.Children.Add(new TextBlock { Text = "什麼時候", Foreground = IslandDark.Dim, FontSize = 11.5, Margin = new Thickness(0, 10, 0, 4) });
             var presets = new WrapPanel();
             foreach (var (label, val) in new[] { ("10 分", "10"), ("30 分", "30"), ("1 小時", "60"), ("明早 9 點", "明天 9:00"), ("明晚 8 點", "明天 20:00") })
             {
-                var chip = DarkUi.Chip(label, () => { _time.Text = val; _time.Focus(); _time.SelectAll(); }, 12);
+                var chip = IslandDark.Chip(label, () => { _time.Text = val; _time.Focus(); _time.SelectAll(); }, 12);
                 chip.Margin = new Thickness(0, 0, 6, 6);
                 presets.Children.Add(chip);
             }
@@ -301,28 +301,28 @@ namespace IslandBar
             _time = Box();
             _time.Text = day is DateTime d0 && d0.Date != DateTime.Today ? d0.ToString("M/d", CultureInfo.InvariantCulture) + " 9:00" : "10";
             sp.Children.Add(_time);
-            _hint = new TextBlock { Foreground = DarkUi.Dim, FontSize = 11, Margin = new Thickness(0, 4, 0, 0), TextWrapping = TextWrapping.Wrap };
+            _hint = new TextBlock { Foreground = IslandDark.Dim, FontSize = 11, Margin = new Thickness(0, 4, 0, 0), TextWrapping = TextWrapping.Wrap };
             sp.Children.Add(_hint);
 
             // 存到哪裡
-            sp.Children.Add(new TextBlock { Text = "提醒在哪裡", Foreground = DarkUi.Dim, FontSize = 11.5, Margin = new Thickness(0, 10, 0, 4) });
+            sp.Children.Add(new TextBlock { Text = "提醒在哪裡", Foreground = IslandDark.Dim, FontSize = 11.5, Margin = new Thickness(0, 10, 0, 4) });
             TextBlock cloudNote = null;
             var where = new WrapPanel();
-            _localChip = DarkUi.Chip("只在這台電腦", () => SetCloud(false), 12);
-            _cloudChip = DarkUi.Chip("也加到" + cloudLabel + "（手機也看得到）", () => SetCloud(true), 12);
+            _localChip = IslandDark.Chip("只在這台電腦", () => SetCloud(false), 12);
+            _cloudChip = IslandDark.Chip("也加到" + cloudLabel + "（手機也看得到）", () => SetCloud(true), 12);
             _localChip.Margin = _cloudChip.Margin = new Thickness(0, 0, 6, 6);
             where.Children.Add(_localChip);
             where.Children.Add(_cloudChip);
             sp.Children.Add(where);
-            cloudNote = new TextBlock { Foreground = DarkUi.Dim, FontSize = 11, TextWrapping = TextWrapping.Wrap,
+            cloudNote = new TextBlock { Foreground = IslandDark.Dim, FontSize = 11, TextWrapping = TextWrapping.Wrap,
                                             Text = "會打開" + cloudLabel + "的新增活動頁面（標題、時間都填好了），在瀏覽器按「儲存」就完成；這台電腦一樣會提醒你。" };
             sp.Children.Add(cloudNote);
             void Paint()
             {
                 foreach (var (chip, on) in new[] { (_localChip, !ToCloud), (_cloudChip, ToCloud) })
                 {
-                    chip.Background = on ? DarkUi.Accent : DarkUi.Card;
-                    if (chip.Child is TextBlock tb) { tb.Foreground = on ? DarkUi.Bg : Brushes.White; tb.FontWeight = on ? FontWeights.SemiBold : FontWeights.Normal; }
+                    chip.Background = on ? IslandDark.Accent : IslandDark.Card;
+                    if (chip.Child is TextBlock tb) { tb.Foreground = on ? IslandDark.Bg : Brushes.White; tb.FontWeight = on ? FontWeights.SemiBold : FontWeights.Normal; }
                 }
                 if (cloudNote != null) cloudNote.Visibility = ToCloud ? Visibility.Visible : Visibility.Collapsed;
             }
@@ -336,19 +336,19 @@ namespace IslandBar
             Paint();
 
             var btns = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 12, 0, 0) };
-            var cancel = DarkUi.Chip("取消", Cancel, 12.5);
-            var ok = DarkUi.Chip("新增", Commit, 12.5);
-            ok.Background = DarkUi.Accent;
-            if (ok.Child is TextBlock okt) { okt.Foreground = DarkUi.Bg; okt.FontWeight = FontWeights.SemiBold; }
-            ok.MouseEnter += (s, e) => ok.Background = DarkUi.Accent;
-            ok.MouseLeave += (s, e) => ok.Background = DarkUi.Accent;
+            var cancel = IslandDark.Chip("取消", Cancel, 12.5);
+            var ok = IslandDark.Chip("新增", Commit, 12.5);
+            ok.Background = IslandDark.Accent;
+            if (ok.Child is TextBlock okt) { okt.Foreground = IslandDark.Bg; okt.FontWeight = FontWeights.SemiBold; }
+            ok.MouseEnter += (s, e) => ok.Background = IslandDark.Accent;
+            ok.MouseLeave += (s, e) => ok.Background = IslandDark.Accent;
             btns.Children.Add(cancel);
             btns.Children.Add(ok);
             sp.Children.Add(btns);
 
             Content = new Border
             {
-                Background = DarkUi.Bg, CornerRadius = new CornerRadius(16), BorderBrush = DarkUi.Frozen(0x2A, 0x2A, 0x30), BorderThickness = new Thickness(1),
+                Background = IslandDark.Bg, CornerRadius = new CornerRadius(16), BorderBrush = IslandDark.Frozen(0x2A, 0x2A, 0x30), BorderThickness = new Thickness(1),
                 Padding = new Thickness(18, 14, 18, 14), Child = sp, Margin = new Thickness(8)
             };
             _time.TextChanged += (s, e) => UpdateHint();
@@ -373,7 +373,7 @@ namespace IslandBar
 
         private static TextBox Box() => new TextBox
         {
-            Background = DarkUi.Card, Foreground = Brushes.White, CaretBrush = DarkUi.Accent, BorderBrush = DarkUi.Card2, BorderThickness = new Thickness(1),
+            Background = IslandDark.Card, Foreground = Brushes.White, CaretBrush = IslandDark.Accent, BorderBrush = IslandDark.Card2, BorderThickness = new Thickness(1),
             Padding = new Thickness(8, 5, 8, 5), FontSize = 13
         };
 
@@ -382,13 +382,13 @@ namespace IslandBar
             var due = Parse(_time.Text);
             _hint.Text = due is DateTime d ? $"→ {d.ToString("M/d（ddd）HH:mm", new CultureInfo("zh-TW"))}（{Describe(d - DateTime.Now)}後）"
                                            : "寫幾分鐘後（20、1.5 小時）、幾點（14:30、下午3點），或日期加時間（明天 9:00、11/28 14:00、週五下午3點）";
-            _hint.Foreground = due != null ? DarkUi.Accent : DarkUi.Dim;
+            _hint.Foreground = due != null ? IslandDark.Accent : IslandDark.Dim;
         }
 
         private void Commit()
         {
             var due = Parse(_time.Text);
-            if (due == null) { _hint.Text = "看不懂這個時間：寫分鐘數（20）、幾點（14:30）或日期加時間（明天 9:00）"; _hint.Foreground = DarkUi.Warn; return; }
+            if (due == null) { _hint.Text = "看不懂這個時間：寫分鐘數（20）、幾點（14:30）或日期加時間（明天 9:00）"; _hint.Foreground = IslandDark.Warn; return; }
             Due = due;
             Text = _text.Text.Trim();
             try { DialogResult = true; } catch { Close(); }
