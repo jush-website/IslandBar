@@ -187,6 +187,20 @@ namespace IslandBar
         public int HubCardOpacity { get; set; } = 1;
         /// <summary>動態島（展開面板、收合的小條）也跟著主視窗風格換顏色</summary>
         public bool IslandFollowTheme { get; set; } = true;
+        /// <summary>動態島底色：空白＝跟著風格（或原本的黑），否則是 #RRGGBB</summary>
+        public string IslandBgColor { get; set; } = "";
+        /// <summary>動態島文字顏色：空白＝自動（看底色深淺），否則是 #RRGGBB</summary>
+        public string IslandTextColor { get; set; } = "";
+        /// <summary>文字對比：0 標準、1 清楚、2 最清楚（次要文字、灰字變深）</summary>
+        public int IslandTextContrast { get; set; } = 1;
+        /// <summary>文字粗細：0 一般、1 中等、2 粗</summary>
+        public int IslandFontWeight { get; set; } = 0;
+        /// <summary>動態島字型：空白＝預設（Segoe UI Variable＋微軟正黑體）</summary>
+        public string IslandFont { get; set; } = "";
+        /// <summary>文字清晰度：0 銳利（對齊像素）、1 平滑</summary>
+        public int IslandTextSmooth { get; set; } = 0;
+        /// <summary>主視窗背景選「自訂顏色」時的顏色</summary>
+        public string HubBackgroundColor { get; set; } = "#8FB3D9";
 
         /// <summary>語音助理：按住說話鍵說話，放開就執行</summary>
         public bool AssistantEnabled { get; set; } = true;

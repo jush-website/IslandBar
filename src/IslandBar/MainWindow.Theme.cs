@@ -19,34 +19,53 @@ namespace IslandBar
 
         /// <summary>文字／線條顏色（深色＝白、淺色風格＝深色），a＝透明度</summary>
         private Brush Ink(byte a = 0xFF) => Frz(InkC(a));
-        private Color InkC(byte a) => Color.FromArgb(a, _ink.R, _ink.G, _ink.B);
+        private Color InkC(byte a) => Color.FromArgb(BoostAlpha(a), _ink.R, _ink.G, _ink.B);
         /// <summary>強調色底上的字</summary>
         private Brush OnAccentInk => Frz(_onAccent);
 
         private static SolidColorBrush Frz(Color c) { var b = new SolidColorBrush(c); b.Freeze(); return b; }
 
         /// <summary>動態島目前是不是淺色（給要自己挑顏色的地方用）</summary>
-        public bool IslandIsLight => _ink.R < 0x80;
+        public bool IslandIsLight => Lum(_islandBg) > 0.55;
+
+        /// <summary>預設字型（中文字會落到微軟正黑體）</summary>
+        public const string DefaultIslandFont = "Segoe UI Variable Text, Segoe UI, Microsoft JhengHei UI";
+
+        private string _islandPaletteKey = "";
 
         private void ApplyIslandTheme()
         {
-            Color accent = Color.FromRgb(0x34, 0xD3, 0xC0);
-            if (_settings?.IslandFollowTheme == true)
+            var st = _settings;
+            Color accent;
+            if (st?.IslandFollowTheme == true)
             {
                 var p = UiTheme.Current;
                 _ink = Color.FromRgb(p.Fg.R, p.Fg.G, p.Fg.B);
                 _islandBg = Color.FromRgb(p.Bg.R, p.Bg.G, p.Bg.B);
-                accent = DarkUi.Accent.Color;
-                _onAccent = DarkUi.OnAccent.Color;
-                // 深色風格的強調字跟以前一樣用深色
-                if (p.Dark && _onAccent.R > 0x80 && Lum(accent) > 0.45) _onAccent = Color.FromRgb(0x0B, 0x1F, 0x1C);
             }
             else
             {
                 _ink = Colors.White;
                 _islandBg = DefaultIslandBg;
-                _onAccent = Color.FromRgb(0x0B, 0x1F, 0x1C);
             }
+            // 自訂底色：文字自動選深色或白色
+            bool customBg = ColorPicker.TryParse(st?.IslandBgColor, out var bg);
+            if (customBg)
+            {
+                _islandBg = bg;
+                _ink = Lum(bg) > 0.55 ? Color.FromRgb(0x1D, 0x1D, 0x1F) : Colors.White;
+            }
+            if (ColorPicker.TryParse(st?.IslandTextColor, out var tc)) _ink = tc;
+
+            // 強調色：看動態島的底是深是淺選對應的版本（淺底用深一點的，字才看得清楚）
+            bool lightBg = Lum(_islandBg) > 0.55;
+            string accId = st?.IslandFollowTheme == true ? (st.HubAccent ?? "teal") : "teal";
+            var acc = System.Array.Find(UiTheme.Accents, a => a.id == accId);
+            if (acc.id == null) acc = UiTheme.Accents[0];
+            accent = lightBg ? acc.light : acc.dark;
+            if (lightBg && Contrast >= 1) accent = UiTheme.Mix(accent, Colors.Black, Contrast >= 2 ? 0.28 : 0.15);
+            _onAccent = Lum(accent) > 0.55 ? Color.FromRgb(0x0B, 0x1F, 0x1C) : Colors.White;
+
             foreach (var a in InkAlphas) Resources["Ink" + a.ToString("X2")] = Ink(a);
             Resources["Secondary"] = Ink(0xA6);
             Resources["Tertiary"] = Ink(0x66);
@@ -55,7 +74,37 @@ namespace IslandBar
             Resources["Accent"] = Frz(accent);
             Resources["InkInverse"] = Frz(_islandBg);
             Resources["OnAccentInk"] = OnAccentInk;
+
+            // 字型、粗細
+            string font = string.IsNullOrWhiteSpace(st?.IslandFont) ? DefaultIslandFont : st.IslandFont + ", Microsoft JhengHei UI, Segoe UI";
+            try { FontFamily = new FontFamily(font); } catch { FontFamily = new FontFamily(DefaultIslandFont); }
+            FontWeight = (st?.IslandFontWeight ?? 0) switch { 1 => FontWeights.Medium, 2 => FontWeights.SemiBold, _ => FontWeights.Normal };
+
             ApplyBackground();
+
+            // 顏色變了：有快取（內容沒變就不重畫）的地方要強制重畫
+            string key = $"{_ink}|{_islandBg}|{accent}|{Contrast}";
+            if (key != _islandPaletteKey)
+            {
+                _islandPaletteKey = key;
+                _stripSignature = null;
+                _compactStatusSig = "";
+                _mixerSig = "";
+            }
+        }
+
+        /// <summary>文字對比 0~2</summary>
+        private int Contrast => System.Math.Clamp(_settings?.IslandTextContrast ?? 1, 0, 2);
+
+        /// <summary>
+        /// 對比調高：灰字（透明度 0x60 以上的文字色）往實色靠，底色、格線（透明度低的）只稍微加一點
+        /// </summary>
+        private byte BoostAlpha(byte a)
+        {
+            int c = Contrast;
+            if (c == 0 || a == 0xFF) return a;
+            if (a >= 0x60) return (byte)System.Math.Round(a + (255 - a) * (c == 1 ? 0.5 : 0.85));
+            return (byte)System.Math.Min(0x5F, System.Math.Round(a * (c == 1 ? 1.15 : 1.35)));
         }
 
         private static double Lum(Color c) => (0.2126 * c.R + 0.7152 * c.G + 0.0722 * c.B) / 255.0;
@@ -63,11 +112,7 @@ namespace IslandBar
         /// <summary>換了主視窗風格</summary>
         private void OnUiThemeChanged()
         {
-            if (_settings?.IslandFollowTheme != true && _ink == Colors.White) return;   // 沒跟著換，不用重畫
-            // 有快取（內容沒變就不重畫）的地方要強制重畫，不然會留著舊風格的顏色
-            _stripSignature = null;
-            _compactStatusSig = "";
-            _mixerSig = "";
+            if (_settings?.IslandFollowTheme != true) return;   // 沒跟著換，不用重畫
             try { ApplySettings(_settings); } catch (System.Exception ex) { Log.Error("Island theme", ex); }
         }
     }

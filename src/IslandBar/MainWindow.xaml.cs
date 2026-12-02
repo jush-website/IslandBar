@@ -293,7 +293,8 @@ namespace IslandBar
             FabBar.LayoutTransform = Transform.Identity;
             // 讓文字在縮放後的實際像素大小上排版、對齊像素：不然縮小後字會糊
             bool crisp = ApplyCrispDpi(scaled ? sc : 1.0);
-            TextOptions.SetTextFormattingMode(this, !scaled || crisp ? TextFormattingMode.Display : TextFormattingMode.Ideal);
+            bool smooth = _settings.IslandTextSmooth == 1;
+            TextOptions.SetTextFormattingMode(this, !smooth && (!scaled || crisp) ? TextFormattingMode.Display : TextFormattingMode.Ideal);
             Width = BaseWindowWidth * sc;
             Height = BaseWindowHeight * sc;
         }

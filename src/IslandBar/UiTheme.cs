@@ -96,6 +96,7 @@ namespace IslandBar
             ("aurora", "極光", new[] { C(0xFF0F2027), C(0xFF2C5364), C(0xFF3DD6B0) }),
             ("sakura", "櫻花", new[] { C(0xFFFDE2E4), C(0xFFF9C6D0), C(0xFFE7B8D9) }),
             ("mist", "霧灰", new[] { C(0xFFE9EBEF), C(0xFFCED3DB), C(0xFF9AA3B0) }),
+            ("color", "自訂顏色", null),
             ("custom", "自選圖片…", null),
         };
 
@@ -105,6 +106,7 @@ namespace IslandBar
         public static string BackgroundId { get; private set; } = "wallpaper";
         public static string BackgroundImage { get; private set; } = "";
         public static int Blur { get; private set; } = 1;
+        public static Color BackgroundColor { get; private set; } = Color.FromRgb(0x8F, 0xB3, 0xD9);
 
         /// <summary>換了風格（主視窗會重畫背景、標題列）</summary>
         public static event Action Changed;
@@ -114,6 +116,7 @@ namespace IslandBar
         public static void Apply(AppSettings s)
         {
             if (s == null) return;
+            BackgroundColor = ColorPicker.TryParse(s.HubBackgroundColor, out var bc) ? bc : Color.FromRgb(0x8F, 0xB3, 0xD9);
             try { Apply(s.HubTheme, s.HubAccent, s.HubBackground, s.HubBackgroundImage, s.HubBlur, s.HubCardOpacity); }
             catch (Exception ex) { Log.Error("UiTheme.Apply", ex); }
         }
@@ -192,7 +195,8 @@ namespace IslandBar
             g.Background = Gradient(Backgrounds.First(b => b.id == "dawn").stops);
             string path = BackgroundId == "wallpaper" ? PlannerStore.WallpaperPath() : BackgroundId == "custom" ? BackgroundImage : null;
             var grad = Backgrounds.FirstOrDefault(b => b.id == BackgroundId);
-            if (grad.stops != null) g.Background = Gradient(grad.stops);
+            if (BackgroundId == "color") g.Background = new SolidColorBrush(BackgroundColor);
+            else if (grad.stops != null) g.Background = Gradient(grad.stops);
             else if (!string.IsNullOrEmpty(path) && File.Exists(path))
             {
                 var img = LoadImage(path, Blur == 0 ? 120 : Blur == 1 ? 260 : 1600);

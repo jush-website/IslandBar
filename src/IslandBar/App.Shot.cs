@@ -158,7 +158,7 @@ namespace IslandBar
                         }
                         if (theme is "glass-light" or "glass-dark" or "dark" or "paper")
                         {
-                            _hub.ShowSettings(theme == "dark" ? "assistant" : "theme");
+                            _hub.ShowSettings(theme == "dark" ? "assistant" : theme == "paper" ? "appearance" : "theme");
                             await Task.Delay(1200);
                             Save((Visual)_hub.Content, Path.Combine(dir, "theme-" + tag + "-settings.png"));
                             _hub.ShowChat("home");
@@ -258,6 +258,17 @@ namespace IslandBar
                 }
                 _settings.HubTheme = "glass-light"; _settings.HubAccent = "teal";
                 UiTheme.Apply(_settings);
+                // 動態島自訂底色、文字對比／粗細
+                foreach (var (bgc, contrast, weight) in new[] { ("#3A224F", 2, 1), ("#F6E1EA", 2, 1), ("", 0, 0), ("", 2, 2) })
+                {
+                    _settings.IslandBgColor = bgc; _settings.IslandTextContrast = contrast; _settings.IslandFontWeight = weight;
+                    _window.ApplySettings(_settings);
+                    _window.DebugExpand("calendar");
+                    await Task.Delay(1200);
+                    Save(_window.RootVisual, Path.Combine(dir, $"island-text-{(bgc == "" ? "theme" : bgc.TrimStart('#'))}-c{contrast}-w{weight}.png"));
+                }
+                _settings.IslandBgColor = ""; _settings.IslandTextContrast = 1; _settings.IslandFontWeight = 0;
+                _window.ApplySettings(_settings);
                 upLog.AppendLine($"compact timer: '{_window.DebugCompactTimer}'");
                 if (t1 != null) _window.Assistant.CancelReminder(t1);
                 if (t2 != null) _window.Assistant.CancelReminder(t2);

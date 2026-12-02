@@ -325,6 +325,7 @@ namespace IslandBar
                 Brush fill = null;
                 string sub = null;
                 if (stops != null) fill = UiTheme.Gradient(stops);
+                else if (id == "color") { fill = new SolidColorBrush(ColorPicker.TryParse(S.HubBackgroundColor, out var hc) ? hc : Color.FromRgb(0x8F, 0xB3, 0xD9)); sub = "用調色盤選"; }
                 else if (id == "wallpaper")
                 {
                     var wp = PlannerStore.WallpaperPath();
@@ -356,12 +357,19 @@ namespace IslandBar
                 }, 148));
             }
             p.Children.Add(bgs);
+            if (S.HubBackground == "color")
+            {
+                ColorPicker.TryParse(S.HubBackgroundColor, out var cur0);
+                p.Children.Add(new ColorPicker(ColorPicker.TryParse(S.HubBackgroundColor, out _) ? cur0 : Color.FromRgb(0x8F, 0xB3, 0xD9),
+                    c => { S.HubBackgroundColor = ColorPicker.Hex(c); ApplyTheme(false); }, Fg, Dim, DarkUi.Field));
+            }
 
             p.Children.Add(Labeled("背景模糊度（桌布、自選圖片）", Segmented(new[] { ("很模糊", 0), ("柔和", 1), ("清楚", 2) }, Math.Clamp(S.HubBlur, 0, 2), v => { S.HubBlur = v; ApplyTheme(false); })));
             p.Children.Add(Labeled("卡片透明度（毛玻璃風格）", Segmented(new[] { ("比較透", 0), ("標準", 1), ("比較實", 2) }, Math.Clamp(S.HubCardOpacity, 0, 2), v => { S.HubCardOpacity = v; ApplyTheme(false); })));
             p.Children.Add(Heading("動態島", 18));
             p.Children.Add(Check("動態島也跟著換顏色（展開面板、收合的小條）", S.IslandFollowTheme, v => { S.IslandFollowTheme = v; Changed(); }));
-            p.Children.Add(Note("關掉就維持原本的黑色動態島。"));
+            p.Children.Add(Note("關掉就維持原本的黑色動態島。動態島自己的底色（調色盤）、文字對比、粗細、字型在「外觀與位置」。"));
+            p.Children.Add(PageLink("動態島的底色與文字 ›", "appearance", "動態島底色"));
 
             var reset = MakeButton("恢復預設", false);
             reset.Margin = new Thickness(0, 18, 0, 0);
@@ -435,6 +443,7 @@ namespace IslandBar
             p.Children.Add(Slider(0, 240, S.CompactExtraLength, v => { S.CompactExtraLength = Math.Round(v); Changed(); }, v => v < 1 ? "貼合內容" : $"+{v:0} px"));
             p.Children.Add(Heading("背景不透明度"));
             p.Children.Add(Slider(30, 100, S.BackgroundOpacity * 100, v => { S.BackgroundOpacity = Math.Round(v) / 100; Changed(); }, v => $"{v:0}%"));
+            BuildIslandColors(p);
             p.Children.Add(Heading("離螢幕邊緣"));
             p.Children.Add(Slider(0, 40, S.TopOffset, v => { S.TopOffset = Math.Round(v); Changed(); }, v => v < 1 ? "貼齊" : $"{v:0} px"));
             p.Children.Add(Note("在動態島上：Ctrl＋滾輪調大小、Alt＋滾輪調粗細、Shift＋滾輪調寬度。"));
@@ -445,6 +454,64 @@ namespace IslandBar
             p.Children.Add(Check("24 小時制", S.Use24Hour, v => { S.Use24Hour = v; Changed(); }));
             p.Children.Add(Check("動態島旁邊顯示對話按鈕（按一下打開對話小窗，再按一次收起）", S.ShowChatButton, v => { S.ShowChatButton = v; Changed(); }));
             p.Children.Add(Check("點對話小窗旁邊就自動收起", S.ChatDockAutoClose, v => { S.ChatDockAutoClose = v; Changed(); }));
+        }
+
+        /// <summary>動態島的底色（調色盤）與文字（對比、粗細、字型、顏色、清晰度）</summary>
+        private void BuildIslandColors(StackPanel p)
+        {
+            p.Children.Add(Heading("動態島底色", 18));
+            bool customBg = ColorPicker.TryParse(S.IslandBgColor, out var bg);
+            var bgPicker = new ColorPicker(customBg ? bg : (S.IslandFollowTheme ? UiTheme.Current.Bg : Color.FromRgb(0x0D, 0x0D, 0x0F)),
+                c => { S.IslandBgColor = ColorPicker.Hex(c); Changed(); }, Fg, Dim, DarkUi.Field) { Visibility = customBg ? Visibility.Visible : Visibility.Collapsed };
+            p.Children.Add(Segmented(new[] { (S.IslandFollowTheme ? "跟著主視窗風格" : "原本的黑色", 0), ("自訂顏色", 1) }, customBg ? 1 : 0, v =>
+            {
+                if (v == 1) { S.IslandBgColor = ColorPicker.Hex(bgPicker.Value); bgPicker.Visibility = Visibility.Visible; }
+                else { S.IslandBgColor = ""; bgPicker.Visibility = Visibility.Collapsed; }
+                Changed();
+            }));
+            p.Children.Add(bgPicker);
+            p.Children.Add(Note("自訂底色時，文字會自動選深色或白色（看底色深淺），也可以在下面自己選文字顏色。"));
+
+            p.Children.Add(Heading("動態島文字", 18));
+            p.Children.Add(Labeled("對比（灰色的次要文字）", Segmented(new[] { ("標準", 0), ("清楚", 1), ("最清楚", 2) }, Math.Clamp(S.IslandTextContrast, 0, 2), v => { S.IslandTextContrast = v; Changed(); })));
+            p.Children.Add(Labeled("粗細", Segmented(new[] { ("一般", 0), ("中等", 1), ("粗", 2) }, Math.Clamp(S.IslandFontWeight, 0, 2), v => { S.IslandFontWeight = v; Changed(); })));
+            var fonts = IslandFontChoices();
+            int fi = Math.Max(0, fonts.FindIndex(f => f.family == (S.IslandFont ?? "")));
+            p.Children.Add(Labeled("字型", Segmented(fonts.Select((f, i) => (f.name, i)), fi, i => { S.IslandFont = fonts[i].family; Changed(); })));
+            p.Children.Add(Labeled("清晰度", Segmented(new[] { ("銳利（對齊像素）", 0), ("平滑", 1) }, S.IslandTextSmooth == 1 ? 1 : 0, v => { S.IslandTextSmooth = v; Changed(); })));
+
+            bool customText = ColorPicker.TryParse(S.IslandTextColor, out var tc);
+            var textPicker = new ColorPicker(customText ? tc : Colors.White, c => { S.IslandTextColor = ColorPicker.Hex(c); Changed(); }, Fg, Dim, DarkUi.Field) { Visibility = customText ? Visibility.Visible : Visibility.Collapsed };
+            p.Children.Add(Labeled("文字顏色", Segmented(new[] { ("自動", 0), ("自訂", 1) }, customText ? 1 : 0, v =>
+            {
+                if (v == 1) { S.IslandTextColor = ColorPicker.Hex(textPicker.Value); textPicker.Visibility = Visibility.Visible; }
+                else { S.IslandTextColor = ""; textPicker.Visibility = Visibility.Collapsed; }
+                Changed();
+            })));
+            p.Children.Add(textPicker);
+            var reset = MakeButton("文字和底色恢復預設", false);
+            reset.Margin = new Thickness(0, 10, 0, 0);
+            reset.HorizontalAlignment = HorizontalAlignment.Left;
+            reset.Click += (s, e) =>
+            {
+                S.IslandBgColor = ""; S.IslandTextColor = ""; S.IslandTextContrast = 1; S.IslandFontWeight = 0; S.IslandFont = ""; S.IslandTextSmooth = 0;
+                Changed();
+                double off = _scroll.VerticalOffset;
+                ShowSection("appearance");
+                Dispatcher.BeginInvoke(new Action(() => _scroll.ScrollToVerticalOffset(off)), DispatcherPriority.Loaded);
+            };
+            p.Children.Add(reset);
+        }
+
+        /// <summary>電腦上有的字型才列出來</summary>
+        private static List<(string name, string family)> IslandFontChoices()
+        {
+            var installed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            try { foreach (var f in Fonts.SystemFontFamilies) installed.Add(f.Source); } catch { }
+            var list = new List<(string, string)> { ("預設", "") };
+            foreach (var (name, fam) in new[] { ("微軟正黑體", "Microsoft JhengHei UI"), ("Segoe UI", "Segoe UI"), ("思源黑體", "Noto Sans TC"), ("思源黑體", "Source Han Sans TC"), ("蘋方", "PingFang TC"), ("Inter", "Inter") })
+                if (installed.Contains(fam) && !list.Any(x => x.Item1 == name)) list.Add((name, fam));
+            return list;
         }
 
         // ================================================================
