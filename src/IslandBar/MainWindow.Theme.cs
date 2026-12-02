@@ -90,6 +90,14 @@ namespace IslandBar
                 _stripSignature = null;
                 _compactStatusSig = "";
                 _mixerSig = "";
+                // 程式畫的面板（日曆、接下來、檔案暫存架）只在內容變時重畫，換顏色要手動重畫一次
+                if (IsLoaded)
+                {
+                    try { BuildCalendar(); } catch (System.Exception ex) { Log.Error("Island theme calendar", ex); }
+                    try { BuildUpcoming(); } catch (System.Exception ex) { Log.Error("Island theme upcoming", ex); }
+                    try { UpdateDarkModeTile(); } catch { }
+                    try { BuildShelfList(); } catch (System.Exception ex) { Log.Error("Island theme shelf", ex); }
+                }
             }
         }
 
