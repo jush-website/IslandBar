@@ -1,0 +1,19 @@
+== 加上之後
+{
+  "statusLine": {
+    "command": "\"D:/a/IslandBar/IslandBar/publish/IslandBar.exe\" --statusline --chain",
+    "padding": 1,
+    "type": "command"
+  }
+}
+== 狀態列輸出：CUSTOM 額度 Opus
+
+== 額度檔：{"updatedAt":"2026-12-02T18:05:28.0700263\u002B00:00","five_hour":{"used_percentage":42,"resets_at":1999999999},"seven_day":{"used_percentage":7}}
+== 拿掉之後
+{
+  "statusLine": {
+    "command": "\"C:\\Program Files\\nodejs\\node.exe\" \"D:\\a\\_temp\\額度 測試\\statusline.js\"",
+    "padding": 1,
+    "type": "command"
+  }
+}
