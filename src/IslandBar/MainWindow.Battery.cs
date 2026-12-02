@@ -140,6 +140,32 @@ namespace IslandBar
         public static Color BatteryColor(int pct) =>
             pct <= 20 ? Color.FromRgb(0xFF, 0x45, 0x3A) : pct <= 50 ? Color.FromRgb(0xFF, 0xD6, 0x0A) : Color.FromRgb(0x30, 0xD1, 0x58);
 
+        /// <summary>
+        /// 裝置電量的顏色，配合動態島目前的風格：
+        /// 淺色底用深一點的紅／黃，電量足夠用強調色（強調色是紅、橘、金這種容易跟「快沒電」搞混的，就用文字色）
+        /// </summary>
+        private Color DeviceBatteryColor(DeviceBattery d)
+        {
+            string mode = _settings.DeviceBatteryColors ?? "theme";
+            if (mode == "classic")
+                return d.Full ? Color.FromRgb(0x30, 0xD1, 0x58) : d.Charging ? Color.FromRgb(0x34, 0xD3, 0xC0) : BatteryColor(d.Percent);
+            bool light = IslandIsLight;
+            Color low = light ? Color.FromRgb(0xD6, 0x3B, 0x30) : Color.FromRgb(0xFF, 0x5A, 0x50);
+            Color mid = light ? Color.FromRgb(0xC2, 0x82, 0x00) : Color.FromRgb(0xF2, 0xC2, 0x4A);
+            Color ok = InkC(0xD9);
+            if (mode == "theme")
+            {
+                var acc = ((SolidColorBrush)FindResource("Accent")).Color;
+                string accId = _settings.IslandFollowTheme ? (_settings.HubAccent ?? "teal") : "teal";
+                bool warmAccent = accId is "red" or "orange" or "gold";
+                if (!warmAccent) ok = acc;
+            }
+            if (d.Full || d.Charging) return ok;
+            if (d.Percent <= 20) return low;
+            if (d.Percent <= 50 && mode == "theme") return mid;
+            return ok;
+        }
+
         private bool BatteryBarWanted => _settings.DeviceBatteryShow && _batteries.Count > 0;
 
         private void BuildBatteryBar()
@@ -153,11 +179,10 @@ namespace IslandBar
             BatteryItems.Orientation = vertical ? Orientation.Vertical : Orientation.Horizontal;
             var icon = (FontFamily)FindResource("IconFont");
             var captions = BatteryCaptions(_batteries);
-            var full = Color.FromRgb(0x30, 0xD1, 0x58);
             for (int i = 0; i < _batteries.Count; i++)
             {
                 var d = _batteries[i];
-                var color = new SolidColorBrush(d.Full ? full : d.Charging ? Color.FromRgb(0x34, 0xD3, 0xC0) : BatteryColor(d.Percent));
+                var color = new SolidColorBrush(DeviceBatteryColor(d));
                 // 中間的圖示：充飽打勾、充電中閃電、其他是裝置類型
                 string glyph = d.Full ? "\uE73E" : d.Charging ? "\uE945" : KindGlyph(d.Kind);
                 captions.TryGetValue(d.Id, out string caption);
@@ -202,11 +227,12 @@ namespace IslandBar
         }
 
         /// <summary>右下角的小標籤（同類型有兩個以上時才有，例如兩隻滑鼠「MX」「POP」）</summary>
-        private static Border CaptionBadge(string text) => new Border
+        private Border CaptionBadge(string text) => new Border
         {
-            Background = new SolidColorBrush(Color.FromRgb(0x1C, 0x1C, 0x1E)), CornerRadius = new CornerRadius(3), Padding = new Thickness(1.5, 0, 1.5, 0),
+            // 跟著風格：淺色動態島用淺灰底深字，深色用深灰底淺字
+            Background = IslandIsLight ? Ink(0x1F) : new SolidColorBrush(Color.FromRgb(0x2A, 0x2A, 0x2E)), CornerRadius = new CornerRadius(3), Padding = new Thickness(1.5, 0, 1.5, 0),
             HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, -5, -3), IsHitTestVisible = false,
-            Child = new TextBlock { Text = text, FontSize = 6.5, FontWeight = FontWeights.Bold, Foreground = new SolidColorBrush(Color.FromRgb(0xD8, 0xD8, 0xDC)) }
+            Child = new TextBlock { Text = text, FontSize = 6.5, FontWeight = FontWeights.Bold, Foreground = Ink(0xD9) }
         };
 
         private static readonly HashSet<string> CaptionStopWords = new HashSet<string>(StringComparer.OrdinalIgnoreCase)

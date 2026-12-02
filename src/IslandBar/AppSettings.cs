@@ -123,6 +123,8 @@ namespace IslandBar
         public bool DeviceBatteryShow { get; set; } = true;
         /// <summary>電量顯示方式：ring（圓環）或 number（數字）</summary>
         public string DeviceBatteryStyle { get; set; } = "ring";
+        /// <summary>電量顏色：theme（跟著風格）/ mono（單色，只有快沒電才變色）/ classic（原本的紅黃綠）</summary>
+        public string DeviceBatteryColors { get; set; } = "theme";
         /// <summary>也讀 Logitech 接收器（Unifying／Bolt／Lightspeed）上的滑鼠鍵盤電量</summary>
         public bool DeviceBatteryLogitech { get; set; } = true;
         /// <summary>也讀其他 2.4G 裝置（有宣告 HID 標準電量欄位的）</summary>

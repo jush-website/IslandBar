@@ -536,6 +536,10 @@ namespace IslandBar
             p.Children.Add(Check("顯示無線裝置電量", S.DeviceBatteryShow, v => { S.DeviceBatteryShow = v; Changed(); }));
             p.Children.Add(Segmented(new[] { ("圓環", "ring"), ("數字", "number") }.Select(x => (x.Item1, x.Item2 == "ring" ? 0 : 1)),
                 S.DeviceBatteryStyle == "number" ? 1 : 0, v => { S.DeviceBatteryStyle = v == 1 ? "number" : "ring"; Changed(); }));
+            p.Children.Add(Labeled("顏色", Segmented(new[] { ("跟著風格", 0), ("單色", 1), ("紅黃綠", 2) },
+                S.DeviceBatteryColors == "mono" ? 1 : S.DeviceBatteryColors == "classic" ? 2 : 0,
+                v => { S.DeviceBatteryColors = v == 1 ? "mono" : v == 2 ? "classic" : "theme"; Changed(); })));
+            p.Children.Add(Note("跟著風格：電量足夠用主視窗的強調色、配合淺色／深色調整深淺；單色：平常跟文字同色，剩 20% 以下才變紅；紅黃綠：原本的亮色。"));
             p.Children.Add(Check("剩 50% 時通知一次、剩 10% 再通知一次（充電後重新計算）", S.DeviceBatteryNotify, v => { S.DeviceBatteryNotify = v; Changed(); }));
             p.Children.Add(Check("讀 Logitech 滑鼠鍵盤的電量：Unifying、Bolt、Lightspeed 接收器或藍牙直連（不用開 G HUB／Options+）", S.DeviceBatteryLogitech, v => { S.DeviceBatteryLogitech = v; Changed(); }));
             p.Children.Add(Check("也讀其他 2.4G 接收器的電量（裝置有提供標準電量欄位才有；只讀不寫）", S.DeviceBatteryHid, v => { S.DeviceBatteryHid = v; Changed(); }));
