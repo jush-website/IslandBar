@@ -548,7 +548,8 @@ namespace IslandBar
             var latest = await UpdateService.GetLatestAsync();
             if (latest == null)
             {
-                if (manual) Balloon("檢查更新失敗", "無法連線到 GitHub，請稍後再試。", Forms.ToolTipIcon.Warning);
+                if (manual) Balloon("檢查更新失敗", (string.IsNullOrEmpty(UpdateService.LastError) ? "無法連線到 GitHub" : UpdateService.LastError) + "。點這裡開啟下載頁。", Forms.ToolTipIcon.Warning);
+                if (manual) _balloonOpenReleases = true;
                 return;
             }
 

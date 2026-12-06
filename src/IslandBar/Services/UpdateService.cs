@@ -58,49 +58,135 @@ namespace IslandBar.Services
             }
         }
 
-        /// <summary>取得最新 Release；失敗回傳 null</summary>
+        /// <summary>上一次檢查失敗的原因（白話，給通知用）</summary>
+        public static string LastError { get; private set; } = "";
+
+        private static readonly HttpClient NoRedirectClient = CreateNoRedirectClient();
+
+        private static HttpClient CreateNoRedirectClient()
+        {
+            var c = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false }) { Timeout = TimeSpan.FromSeconds(20) };
+            c.DefaultRequestHeaders.UserAgent.ParseAdd("IslandBar-Updater/1.0");
+            return c;
+        }
+
+        /// <summary>
+        /// 取得最新 Release；失敗回傳 null（原因在 LastError）。
+        /// 先問 GitHub API；API 失敗（最常見：同一個網路的人共用每小時 60 次的查詢額度被用完）
+        /// 就改看 github.com/…/releases/latest 會轉址到哪個版本，這個不吃 API 額度。
+        /// </summary>
         public static async Task<UpdateInfo> GetLatestAsync()
         {
+            string apiWhy = null;
+            for (int attempt = 0; attempt < 2; attempt++)
+            {
+                try
+                {
+                    var info = await GetLatestFromApiAsync();
+                    if (info != null) { LastError = ""; return info; }
+                    apiWhy = _apiWhy;
+                    if (_apiRateLimited) break;   // 額度用完，重試也沒用
+                }
+                catch (Exception ex) { apiWhy = Describe(ex); }
+                if (attempt == 0) await Task.Delay(1500);
+            }
+            Log.Write("Update: GitHub API 失敗（" + apiWhy + "），改用網頁轉址判斷版本");
             try
             {
-                using var req = new HttpRequestMessage(HttpMethod.Get, LatestApi);
-                req.Headers.Accept.ParseAdd("application/vnd.github+json");
-                using var resp = await ApiClient.SendAsync(req);
-                if (!resp.IsSuccessStatusCode) return null;
-
-                string json = await resp.Content.ReadAsStringAsync();
-                using var doc = JsonDocument.Parse(json);
-                var root = doc.RootElement;
-
-                string tag = root.GetProperty("tag_name").GetString() ?? "";
-                if (!Version.TryParse(tag.TrimStart('v', 'V'), out var ver)) return null;
-
-                var info = new UpdateInfo
-                {
-                    Tag = tag,
-                    Version = new Version(ver.Major, ver.Minor, Math.Max(0, ver.Build)),
-                    PageUrl = root.TryGetProperty("html_url", out var page) ? page.GetString() ?? ReleasesPage : ReleasesPage
-                };
-
-                if (root.TryGetProperty("assets", out var assets))
-                {
-                    foreach (var a in assets.EnumerateArray())
-                    {
-                        string name = a.GetProperty("name").GetString() ?? "";
-                        if (name.EndsWith(".msi", StringComparison.OrdinalIgnoreCase))
-                        {
-                            info.MsiUrl = a.GetProperty("browser_download_url").GetString();
-                            break;
-                        }
-                    }
-                }
-                return info;
+                var info = await GetLatestFromRedirectAsync();
+                if (info != null) { LastError = ""; return info; }
+                LastError = apiWhy ?? "GitHub 沒有回應";
             }
-            catch
+            catch (Exception ex)
             {
+                LastError = Describe(ex);
+            }
+            Log.Write("Update: 檢查失敗：" + LastError);
+            return null;
+        }
+
+        private static string _apiWhy;
+        private static bool _apiRateLimited;
+
+        private static async Task<UpdateInfo> GetLatestFromApiAsync()
+        {
+            _apiWhy = null;
+            _apiRateLimited = false;
+            using var req = new HttpRequestMessage(HttpMethod.Get, LatestApi);
+            req.Headers.Accept.ParseAdd("application/vnd.github+json");
+            using var resp = await ApiClient.SendAsync(req);
+            if (!resp.IsSuccessStatusCode)
+            {
+                int code = (int)resp.StatusCode;
+                string remaining = resp.Headers.TryGetValues("x-ratelimit-remaining", out var r) ? string.Join("", r) : null;
+                if ((code == 403 || code == 429) && remaining == "0")
+                {
+                    _apiRateLimited = true;
+                    string when = "";
+                    if (resp.Headers.TryGetValues("x-ratelimit-reset", out var rs) && long.TryParse(string.Join("", rs), out long unix))
+                        when = "，" + DateTimeOffset.FromUnixTimeSeconds(unix).ToLocalTime().ToString("HH:mm") + " 後恢復";
+                    _apiWhy = "GitHub 暫時限制查詢次數（同一個網路的人共用額度）" + when;
+                }
+                else _apiWhy = $"GitHub 回應 {code}";
                 return null;
             }
+
+            string json = await resp.Content.ReadAsStringAsync();
+            using var doc = JsonDocument.Parse(json);
+            var root = doc.RootElement;
+
+            string tag = root.GetProperty("tag_name").GetString() ?? "";
+            if (!Version.TryParse(tag.TrimStart('v', 'V'), out var ver)) { _apiWhy = "版本號看不懂：" + tag; return null; }
+
+            var info = new UpdateInfo
+            {
+                Tag = tag,
+                Version = new Version(ver.Major, ver.Minor, Math.Max(0, ver.Build)),
+                PageUrl = root.TryGetProperty("html_url", out var page) ? page.GetString() ?? ReleasesPage : ReleasesPage
+            };
+
+            if (root.TryGetProperty("assets", out var assets))
+            {
+                foreach (var a in assets.EnumerateArray())
+                {
+                    string name = a.GetProperty("name").GetString() ?? "";
+                    if (name.EndsWith(".msi", StringComparison.OrdinalIgnoreCase))
+                    {
+                        info.MsiUrl = a.GetProperty("browser_download_url").GetString();
+                        break;
+                    }
+                }
+            }
+            return info;
         }
+
+        /// <summary>github.com/…/releases/latest 會轉址到 /releases/tag/v1.2.3：從網址讀版本，MSI 用固定的檔名規則</summary>
+        private static async Task<UpdateInfo> GetLatestFromRedirectAsync()
+        {
+            using var resp = await NoRedirectClient.GetAsync(ReleasesPage + "/latest", HttpCompletionOption.ResponseHeadersRead);
+            var loc = resp.Headers.Location?.ToString() ?? "";
+            int i = loc.LastIndexOf("/tag/", StringComparison.OrdinalIgnoreCase);
+            if (i < 0) return null;
+            string tag = Uri.UnescapeDataString(loc.Substring(i + 5));
+            if (!Version.TryParse(tag.TrimStart('v', 'V'), out var ver)) return null;
+            var v = new Version(ver.Major, ver.Minor, Math.Max(0, ver.Build));
+            Log.Write($"Update: 從網頁轉址讀到 {tag}");
+            return new UpdateInfo
+            {
+                Tag = tag,
+                Version = v,
+                PageUrl = ReleasesPage + "/tag/" + tag,
+                MsiUrl = $"https://github.com/{Repo}/releases/download/{tag}/IslandBar-Setup-{v}.msi"
+            };
+        }
+
+        private static string Describe(Exception ex) => ex switch
+        {
+            TaskCanceledException => "連線逾時（網路慢或被擋）",
+            HttpRequestException h when h.InnerException is System.Net.Sockets.SocketException => "連不上 GitHub（沒有網路或被防火牆擋住）",
+            HttpRequestException h => "連線失敗：" + h.Message,
+            _ => ex.GetType().Name + "：" + ex.Message
+        };
 
         public static async Task<string> DownloadAsync(UpdateInfo info)
         {
