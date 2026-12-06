@@ -23,7 +23,6 @@ namespace IslandBar
         public string HideHotkeyStatus { get; private set; } = "";
         public string ExpandHotkeyStatus { get; private set; } = "";
         private const int VK_LBUTTON = 0x01, VK_RBUTTON = 0x02, VK_CONTROL = 0x11;
-        [DllImport("user32.dll")] private static extern short GetAsyncKeyState(int vKey);
         private static bool KeyDown(int vk) => (GetAsyncKeyState(vk) & 0x8000) != 0;
 
         private readonly DispatcherTimer _intentTimer = new DispatcherTimer(DispatcherPriority.Input) { Interval = TimeSpan.FromMilliseconds(50) };
