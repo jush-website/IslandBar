@@ -1,5 +1,7 @@
 using System;
 using System.Runtime.InteropServices;
+using System.Text;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Media.Animation;
 using System.Windows.Threading;
@@ -208,6 +210,37 @@ namespace IslandBar
             SetMode(IslandMode.Expanded);
             _expandedAt = DateTime.UtcNow;
             return true;
+        }
+
+        [DllImport("user32.dll")] private static extern bool SetCursorPos(int x, int y);
+        [DllImport("user32.dll")] private static extern void mouse_event(uint flags, int dx, int dy, uint data, UIntPtr extra);
+
+        /// <summary>自動測試用：真的移動游標，看快速劃過、停住、點旁邊、穿透是不是照預期</summary>
+        public async Task<string> DebugUnobtrusiveTest()
+        {
+            var sb = new StringBuilder();
+            SetMode(IslandMode.Compact);
+            await Task.Delay(800);
+            var c = Island.PointToScreen(new Point(Island.ActualWidth / 2, Island.ActualHeight / 2));
+            int cx = (int)c.X, cy = (int)c.Y;
+            SetCursorPos(cx, cy + 500);
+            await Task.Delay(400);
+            sb.AppendLine($"away: mode={_mode} clickThrough={_clickThroughOn} (expect Compact, True)");
+            for (int x = cx - 300; x <= cx + 300; x += 70) { SetCursorPos(x, cy); await Task.Delay(12); }
+            SetCursorPos(cx + 400, cy + 500);
+            await Task.Delay(700);
+            sb.AppendLine($"after quick swipe: mode={_mode} (expect Compact)");
+            SetCursorPos(cx, cy);
+            await Task.Delay(1000);
+            sb.AppendLine($"after parking 1s: mode={_mode} clickThrough={_clickThroughOn} (expect Expanded, False)");
+            SetCursorPos(cx, cy + 500);
+            await Task.Delay(60);
+            mouse_event(0x0002, 0, 0, 0, UIntPtr.Zero); await Task.Delay(30); mouse_event(0x0004, 0, 0, 0, UIntPtr.Zero);
+            await Task.Delay(200);
+            sb.AppendLine($"outside click: mode={_mode} (expect Compact)");
+            await Task.Delay(400);
+            sb.AppendLine($"away again: clickThrough={_clickThroughOn} (expect True)");
+            return sb.ToString();
         }
 
         /// <summary>快捷鍵：展開／收起</summary>

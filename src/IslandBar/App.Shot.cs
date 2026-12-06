@@ -241,6 +241,9 @@ namespace IslandBar
                     await Task.Delay(1500);
                     Save(_window.RootVisual, Path.Combine(dir, "island-root-" + tab + ".png"));
                 }
+                // 不擋路：真的移動游標測一次
+                try { File.WriteAllText(Path.Combine(dir, "unobtrusive.txt"), await _window.DebugUnobtrusiveTest()); }
+                catch (Exception ex) { File.WriteAllText(Path.Combine(dir, "unobtrusive.txt"), "ERROR " + ex); }
                 // 動態島跟著主視窗風格
                 foreach (var (theme, accent) in new[] { ("glass-dark", "purple"), ("paper", "orange"), ("dark", "teal") })
                 {
