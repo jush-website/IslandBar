@@ -137,6 +137,16 @@ namespace IslandBar
                 ToggleRecording();
                 handled = true;
             }
+            else if (msg == WM_HOTKEY && wParam.ToInt32() == HotkeyHideId)
+            {
+                ToggleUserHidden();
+                handled = true;
+            }
+            else if (msg == WM_HOTKEY && wParam.ToInt32() == HotkeyExpandId)
+            {
+                ToggleExpandedByHotkey();
+                handled = true;
+            }
             else if (msg == WM_CLIPBOARDUPDATE)
             {
                 // 剪貼簿擁有者可能還沒放開，稍等一下再讀

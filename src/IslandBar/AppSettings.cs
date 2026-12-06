@@ -148,6 +148,26 @@ namespace IslandBar
         public bool MicMuteIndicator { get; set; } = true;
         /// <summary>螢幕錄影：快捷鍵、聲音、游標、幀率、解析度、存放位置（空白＝影片\IslandBar 錄影）</summary>
         public string RecordHotkey { get; set; } = "Ctrl+Alt+R";
+        /// <summary>暫時隱藏／叫回動態島</summary>
+        public string HideHotkey { get; set; } = "Ctrl+Alt+H";
+        /// <summary>展開／收起動態島</summary>
+        public string ExpandHotkey { get; set; } = "Ctrl+Alt+Space";
+
+        // ---- 不擋路 ----
+        /// <summary>展開方式：hover（滑過停一下）/ click（點一下）/ hotkey（只用快捷鍵）</summary>
+        public string ExpandTrigger { get; set; } = "hover";
+        /// <summary>滑過要停多久才展開（毫秒）</summary>
+        public int ExpandDelayMs { get; set; } = 400;
+        /// <summary>游標要放慢／停住才算（快速劃過不展開）</summary>
+        public bool ExpandNeedsPause { get; set; } = true;
+        /// <summary>滑過展開模式下，點一下也能馬上展開</summary>
+        public bool ClickToExpandToo { get; set; } = true;
+        /// <summary>收合時點擊穿透（按住 Ctrl 或停一下才能點動態島）</summary>
+        public bool ClickThrough { get; set; } = true;
+        /// <summary>前景視窗放到最大時：none / fade（變淡）/ hide（收到邊緣）</summary>
+        public string MaximizedBehavior { get; set; } = "fade";
+        /// <summary>展開時點動態島以外的地方就收起</summary>
+        public bool CollapseOnOutsideClick { get; set; } = true;
         public bool RecordSystemAudio { get; set; } = true;
         public bool RecordCursor { get; set; } = true;
         public int RecordFps { get; set; } = 30;

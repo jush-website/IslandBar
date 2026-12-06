@@ -443,6 +443,7 @@ namespace IslandBar
             p.Children.Add(Slider(0, 240, S.CompactExtraLength, v => { S.CompactExtraLength = Math.Round(v); Changed(); }, v => v < 1 ? "貼合內容" : $"+{v:0} px"));
             p.Children.Add(Heading("背景不透明度"));
             p.Children.Add(Slider(30, 100, S.BackgroundOpacity * 100, v => { S.BackgroundOpacity = Math.Round(v) / 100; Changed(); }, v => $"{v:0}%"));
+            BuildUnobtrusive(p);
             BuildIslandColors(p);
             p.Children.Add(Heading("離螢幕邊緣"));
             p.Children.Add(Slider(0, 40, S.TopOffset, v => { S.TopOffset = Math.Round(v); Changed(); }, v => v < 1 ? "貼齊" : $"{v:0} px"));
@@ -454,6 +455,36 @@ namespace IslandBar
             p.Children.Add(Check("24 小時制", S.Use24Hour, v => { S.Use24Hour = v; Changed(); }));
             p.Children.Add(Check("動態島旁邊顯示對話按鈕（按一下打開對話小窗，再按一次收起）", S.ShowChatButton, v => { S.ShowChatButton = v; Changed(); }));
             p.Children.Add(Check("點對話小窗旁邊就自動收起", S.ChatDockAutoClose, v => { S.ChatDockAutoClose = v; Changed(); }));
+        }
+
+        /// <summary>不擋路：展開方式、停多久才展開、點擊穿透、視窗放到最大時、點旁邊收起</summary>
+        private void BuildUnobtrusive(StackPanel p)
+        {
+            p.Children.Add(Heading("不擋路", 18));
+            p.Children.Add(Note("動態島一直在最上層，這幾個設定讓它不會在你點分頁、標題列時突然打開或擋住。"));
+            var delayRow = Labeled("滑過要停多久才展開", Slider(100, 1500, Math.Clamp(S.ExpandDelayMs, 100, 1500), v => { S.ExpandDelayMs = (int)Math.Round(v / 50) * 50; Changed(); }, v => $"{Math.Round(v / 50) * 50 / 1000.0:0.##} 秒"));
+            var pause = Check("游標要停住或放慢才算（快速劃過不展開）", S.ExpandNeedsPause, v => { S.ExpandNeedsPause = v; Changed(); });
+            var clickToo = Check("點一下也能馬上展開", S.ClickToExpandToo, v => { S.ClickToExpandToo = v; Changed(); });
+            void Vis()
+            {
+                bool hover = (S.ExpandTrigger ?? "hover") == "hover";
+                delayRow.Visibility = pause.Visibility = clickToo.Visibility = hover ? Visibility.Visible : Visibility.Collapsed;
+            }
+            p.Children.Add(Labeled("怎麼展開", Segmented(new[] { ("滑過停一下", 0), ("點一下", 1), ("只用快捷鍵", 2) },
+                S.ExpandTrigger == "click" ? 1 : S.ExpandTrigger == "hotkey" ? 2 : 0,
+                v => { S.ExpandTrigger = v == 1 ? "click" : v == 2 ? "hotkey" : "hover"; Changed(); Vis(); })));
+            p.Children.Add(delayRow);
+            p.Children.Add(pause);
+            p.Children.Add(clickToo);
+            Vis();
+            p.Children.Add(Note($"展開／收起的快捷鍵：{HotkeyText.Pretty(S.ExpandHotkey)}；暫時隱藏：{HotkeyText.Pretty(S.HideHotkey)}（到「快捷鍵與工具」可以換）。"));
+
+            p.Children.Add(Check("收合時點擊穿透：點下去直接點到動態島底下的東西（按住 Ctrl 或停一下才能點動態島）", S.ClickThrough, v => { S.ClickThrough = v; Changed(); }));
+            p.Children.Add(Check("展開時點旁邊的地方就收起", S.CollapseOnOutsideClick, v => { S.CollapseOnOutsideClick = v; Changed(); }));
+            p.Children.Add(Labeled("有視窗放到最大時", Segmented(new[] { ("不變", 0), ("變淡", 1), ("收到邊緣", 2) },
+                S.MaximizedBehavior == "hide" ? 2 : S.MaximizedBehavior == "none" ? 0 : 1,
+                v => { S.MaximizedBehavior = v == 2 ? "hide" : v == 0 ? "none" : "fade"; Changed(); })));
+            p.Children.Add(Note("變淡：只剩一點點影子，滑鼠移上去或有通知就恢復；收到邊緣：跟「自動隱藏」一樣只露出一條線。只看動態島所在的螢幕。"));
         }
 
         /// <summary>動態島的底色（調色盤）與文字（對比、粗細、字型、顏色、清晰度）</summary>
@@ -1515,6 +1546,8 @@ namespace IslandBar
             Row("螢幕識字", "框選畫面上的一塊，把字複製下來", HotkeyRow(() => S.OcrHotkey, v => S.OcrHotkey = v, () => _h.Window?.OcrHotkeyStatus));
             Row("麥克風靜音", "開會時一鍵靜音／取消（所有程式都有效）", HotkeyRow(() => S.MicMuteHotkey, v => S.MicMuteHotkey = v, () => _h.Window?.MicMuteHotkeyStatus));
             Row("螢幕錄影", "開始（倒數 3 秒）／停止錄影", HotkeyRow(() => S.RecordHotkey, v => S.RecordHotkey = v, () => _h.Window?.RecordHotkeyStatus));
+            Row("展開／收起動態島", "不用把滑鼠移上去", HotkeyRow(() => S.ExpandHotkey, v => S.ExpandHotkey = v, () => _h.Window?.ExpandHotkeyStatus));
+            Row("暫時隱藏動態島", "再按一次叫回來", HotkeyRow(() => S.HideHotkey, v => S.HideHotkey = v, () => _h.Window?.HideHotkeyStatus));
             p.Children.Add(grid);
             p.Children.Add(Note("動態島上：滾輪＝音量；Ctrl＋滾輪＝大小、Alt＋滾輪＝粗細、Shift＋滾輪＝寬度。把檔案拖到動態島＝格式轉換輪盤（也能暫存、傳到手機）。"));
 

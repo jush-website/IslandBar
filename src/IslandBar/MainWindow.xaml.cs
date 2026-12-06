@@ -194,6 +194,7 @@ namespace IslandBar
         {
             ApplyBackground();
             PositionWindow();
+            StartIntentTimer();   // 不擋路：停住才展開、點擊穿透、放到最大時變淡
             BuildCalendar();
             UpdateTimerUi();
             ApplyTabOrder();
@@ -451,12 +452,12 @@ namespace IslandBar
         private const double EdgePeek = 4; // 隱藏時露出的寬度
 
         private bool ShouldHideToEdge() =>
-            _settings.AutoHide && _mode == IslandMode.Compact && !Island.IsMouseOver && !_dragging && DateTime.Now >= _peekUntil;
+            (_settings.AutoHide || MaxHideActive) && _mode == IslandMode.Compact && !Island.IsMouseOver && !_dragging && DateTime.Now >= _peekUntil;
 
         private void ScheduleAutoHide()
         {
             _autoHideDelay.Stop();
-            if (_settings.AutoHide && _mode == IslandMode.Compact) _autoHideDelay.Start();
+            if ((_settings.AutoHide || MaxHideActive) && _mode == IslandMode.Compact) _autoHideDelay.Start();
         }
 
         private void AutoHideTick()
@@ -656,7 +657,7 @@ namespace IslandBar
             if (_focusPhase == FocusPhase.Focus) Island.Opacity = 1;
             if (_mode == IslandMode.Wheel) { _wheelMouseEntered = true; return; }
             if (_mode == IslandMode.Voice) { VoiceHover(true); return; }
-            if (_mode != IslandMode.Expanded) _expandDelay.Start();
+            // 展開改由「不擋路」的計時器判斷（要停住一下才展開，快速劃過不算）
         }
 
         private void Island_MouseLeave(object sender, MouseEventArgs e)
@@ -1395,6 +1396,7 @@ namespace IslandBar
         private void BeginDrag()
         {
             _dragging = true;
+            SetClickThrough(false);
             _expandDelay.Stop(); _collapseDelay.Stop(); _autoHideDelay.Stop(); _hudTimer.Stop();
             Island.CaptureMouse();
             _mode = IslandMode.Compact;
@@ -1427,6 +1429,7 @@ namespace IslandBar
                     VoiceClicked();
                     e.Handled = true;
                 }
+                else if (TryClickExpand(e.OriginalSource)) e.Handled = true;
                 StopRgb();   // 點一下動態島＝看過通知了
                 return;
             }

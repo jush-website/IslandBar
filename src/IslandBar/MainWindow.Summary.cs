@@ -62,6 +62,8 @@ namespace IslandBar
             OcrHotkeyStatus = RegisterOne(HotkeyOcrId, _summaryHotkeySuspended ? "" : (_settings.OcrHotkey ?? ""), ref _ocrHotkeyOn, OcrHotkeyStatus);
             MicMuteHotkeyStatus = RegisterOne(HotkeyMicMuteId, _summaryHotkeySuspended ? "" : (_settings.MicMuteHotkey ?? ""), ref _micHotkeyOn, MicMuteHotkeyStatus);
             RecordHotkeyStatus = RegisterOne(HotkeyRecordId, _summaryHotkeySuspended ? "" : (_settings.RecordHotkey ?? ""), ref _recordHotkeyOn, RecordHotkeyStatus);
+            HideHotkeyStatus = RegisterOne(HotkeyHideId, _summaryHotkeySuspended ? "" : (_settings.HideHotkey ?? ""), ref _hideHotkeyOn, HideHotkeyStatus);
+            ExpandHotkeyStatus = RegisterOne(HotkeyExpandId, _summaryHotkeySuspended ? "" : (_settings.ExpandHotkey ?? ""), ref _expandHotkeyOn, ExpandHotkeyStatus);
         }
 
         private string RegisterOne(int id, string want, ref string current, string status)
@@ -85,7 +87,9 @@ namespace IslandBar
             UnregisterHotKey(_hwnd, HotkeyOcrId);
             UnregisterHotKey(_hwnd, HotkeyMicMuteId);
             UnregisterHotKey(_hwnd, HotkeyRecordId);
-            _summaryHotkeyOn = _translateHotkeyOn = _ocrHotkeyOn = _micHotkeyOn = _recordHotkeyOn = null;
+            UnregisterHotKey(_hwnd, HotkeyHideId);
+            UnregisterHotKey(_hwnd, HotkeyExpandId);
+            _summaryHotkeyOn = _translateHotkeyOn = _ocrHotkeyOn = _micHotkeyOn = _recordHotkeyOn = _hideHotkeyOn = _expandHotkeyOn = null;
         }
 
         /// <summary>設定畫面在錄新的快捷鍵時先放開，不然按下去會直接觸發</summary>
