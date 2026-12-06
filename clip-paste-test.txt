@@ -1,0 +1,2 @@
+notepad window: 328184
+paste sent=False; notepad now contains: '  Ln 1, Col 1'; pasted=False
