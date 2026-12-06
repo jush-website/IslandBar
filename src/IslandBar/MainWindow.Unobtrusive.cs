@@ -51,15 +51,17 @@ namespace IslandBar
         }
 
         /// <summary>游標在不在動態島（或旁邊的對話鈕、電量泡泡）上；視窗穿透時也算得出來</summary>
-        private bool CursorOverIsland(out Point screen)
+        private bool CursorOverIsland(out Point screen, out bool overFab)
         {
             NativeMethods.GetCursorPos(out var p);
             screen = new Point(p.X, p.Y);
+            overFab = false;
             if (!IsVisible || _hwnd == IntPtr.Zero) return false;
             try
             {
                 if (Inside(Island, screen, 2)) return true;
-                if (FabBar.Visibility == Visibility.Visible && Inside(FabBar, screen, 2)) return true;
+                // 旁邊的對話表情鈕、電量泡泡：小小的按鈕，不穿透、不用停，一移上去就能按
+                if (FabBar.Visibility == Visibility.Visible && Inside(FabBar, screen, 3)) { overFab = true; return false; }
             }
             catch { }
             return false;
@@ -82,7 +84,7 @@ namespace IslandBar
         {
             var now = DateTime.UtcNow;
             double dt = Math.Max(1, (now - _lastCursorAt).TotalMilliseconds);
-            bool inside = CursorOverIsland(out var screen);
+            bool inside = CursorOverIsland(out var screen, out bool overFab);
             double speed = (screen - _lastCursor).Length / dt;   // 實體像素／毫秒
             _lastCursor = screen;
             _lastCursorAt = now;
@@ -104,7 +106,7 @@ namespace IslandBar
                     }
                 }
             }
-            UpdateMaximizedFade(inside);
+            UpdateMaximizedFade(inside || overFab);
 
             // ---- 收合時：停一下才展開（快速劃過不算）----
             if (inside && _mode == IslandMode.Compact && !_dragging && !hidden)
@@ -120,7 +122,7 @@ namespace IslandBar
             if (lDown && !_mouseWasDown) _pressInside = inside;
             bool allowThrough = _settings.ClickThrough && _mode == IslandMode.Compact && !_dragging && !_hiddenToEdge && !hidden;
             bool interactive;
-            if (!allowThrough) interactive = true;
+            if (!allowThrough || overFab) interactive = true;
             else if (!inside) interactive = false;
             else if (!_clickThroughOn) interactive = true;   // 已經變成可以點了，離開前都維持
             else interactive = KeyDown(VK_CONTROL)                                     // 按住 Ctrl
@@ -142,7 +144,7 @@ namespace IslandBar
                 && (now - _expandedAt).TotalMilliseconds > 250)
             {
                 bool down = lDown || KeyDown(VK_RBUTTON);
-                if (down && !_mouseWasDown && !inside && !OwnPopupOpen()) { _collapseDelay.Stop(); SetMode(IslandMode.Compact); }
+                if (down && !_mouseWasDown && !inside && !overFab && !OwnPopupOpen()) { _collapseDelay.Stop(); SetMode(IslandMode.Compact); }
             }
 
             _mouseWasDown = lDown || KeyDown(VK_RBUTTON);
@@ -240,6 +242,17 @@ namespace IslandBar
             sb.AppendLine($"outside click: mode={_mode} (expect Compact)");
             await Task.Delay(400);
             sb.AppendLine($"away again: clickThrough={_clickThroughOn} (expect True)");
+            if (FabBar.Visibility == Visibility.Visible && ChatFab.ActualWidth > 0)
+            {
+                var f = ChatFab.PointToScreen(new Point(ChatFab.ActualWidth / 2, ChatFab.ActualHeight / 2));
+                SetCursorPos((int)f.X, (int)f.Y);
+                await Task.Delay(150);
+                sb.AppendLine($"on chat button 0.15s: clickThrough={_clickThroughOn} (expect False)");
+                await Task.Delay(1000);
+                sb.AppendLine($"on chat button 1.15s: mode={_mode} (expect Compact)");
+                SetCursorPos(cx, cy + 500);
+            }
+            else sb.AppendLine("chat button not visible, skipped");
             return sb.ToString();
         }
 
