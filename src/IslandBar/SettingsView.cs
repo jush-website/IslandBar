@@ -530,7 +530,11 @@ namespace IslandBar
             }
             BuildList();
             tb.Children.Add(list);
-            tb.Children.Add(Note("沒有資料的項目（沒在播歌、今天沒行程、沒有計時）會自動不顯示。點項目會從上方展開對應的分頁；點歌名是播放／暫停；在工作列那一條上按右鍵可以回到這裡。"));
+            tb.Children.Add(Labeled("AI 額度怎麼顯示", Segmented(new[] { ("輪播（每 4 秒換一個）", 0), ("全部（每家一個數字）", 1), ("只顯示用最多的", 2) },
+                S.TaskbarQuotaMode == "all" ? 1 : S.TaskbarQuotaMode == "top" ? 2 : 0,
+                v => { S.TaskbarQuotaMode = v == 1 ? "all" : v == 2 ? "top" : "rotate"; Changed(); })));
+            tb.Children.Add(Note("「全部」放不下時會自動改成輪播。滑鼠移到上面可以看到每一項和多久後重置，點一下打開 AI 額度列表。"));
+            tb.Children.Add(Note("沒有資料的項目（沒在播歌、今天沒行程、沒有計時）會自動不顯示。點項目會從工作列往上打開對應的那一頁；點歌名是播放／暫停；在工作列那一條上按右鍵可以回到這裡。"));
 
             bool customText = ColorPicker.TryParse(S.TaskbarTextColor, out var tcol);
             var picker = new ColorPicker(customText ? tcol : Colors.White, c => { S.TaskbarTextColor = ColorPicker.Hex(c); Changed(); }, Fg, Dim, DarkUi.Field) { Visibility = customText ? Visibility.Visible : Visibility.Collapsed };

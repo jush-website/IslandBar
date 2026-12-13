@@ -195,6 +195,7 @@ namespace IslandBar
             ApplyBackground();
             PositionWindow();
             StartIntentTimer();   // 不擋路：停住才展開、點擊穿透、放到最大時變淡
+            ApplyTaskbarStrip();  // 工作列模式：一開就放進工作列
             BuildCalendar();
             UpdateTimerUi();
             ApplyTabOrder();
@@ -1729,7 +1730,8 @@ namespace IslandBar
             }
             QuotaSide.ToolTip = _quotaSnap != null ? $"AI 額度（{_quotaSnap.UpdatedAt:HH:mm} 更新）" : "AI 額度";
 
-            bool any = items.Count > 0 || logins.Count > 0 || pairChip != null;
+            // 工作列模式：展開面板只放點的那一頁（不放左邊的額度欄，AI 額度改在「電腦狀態 → AI 額度」）
+            bool any = (items.Count > 0 || logins.Count > 0 || pairChip != null) && !TaskbarOnly;
             if (any != _quotaSideOn)
             {
                 _quotaSideOn = any;

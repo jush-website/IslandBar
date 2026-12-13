@@ -183,6 +183,8 @@ namespace IslandBar
         public List<string> TaskbarItems { get; set; } = new List<string> { "timer", "media", "next", "quota", "weather", "chat" };
         /// <summary>工作列文字顏色：空白＝跟著 Windows 淺色／深色</summary>
         public string TaskbarTextColor { get; set; } = "";
+        /// <summary>工作列上的 AI 額度：rotate（輪播）/ all（每家一個數字全部列出）/ top（只顯示用最多的）</summary>
+        public string TaskbarQuotaMode { get; set; } = "rotate";
         public bool RecordSystemAudio { get; set; } = true;
         public bool RecordCursor { get; set; } = true;
         public int RecordFps { get; set; } = 30;

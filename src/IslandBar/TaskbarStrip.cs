@@ -133,6 +133,7 @@ namespace IslandBar
 
         private void Tick()
         {
+            _quotaTick++;
             try
             {
                 if (--_layoutCountdown <= 0 && !_measuring)
@@ -212,6 +213,8 @@ namespace IslandBar
             public Brush glyphColor;
             public Action click;
             public bool shrinkable;   // 放不下時可以縮短（歌名、行程名稱）
+            public List<string> alts;  // 輪播的所有文字：寬度固定成最長的那個，換的時候旁邊的不會跳來跳去
+            public Item fallback;      // 放不下時改用這個（「全部」放不下 → 輪播）
         }
 
         private List<Item> BuildItems()
@@ -257,16 +260,7 @@ namespace IslandBar
                     return new Item { id = id, glyph = "", text = next.Value.text, shrinkable = true, tab = "calendar", tip = next.Value.tip };
                 }
                 case "quota":
-                {
-                    var q = _w.QuotaItems?.Where(x => x.Percent.HasValue).OrderByDescending(x => x.Percent).FirstOrDefault();
-                    if (q == null) return null;
-                    return new Item
-                    {
-                        id = id, glyph = "", text = $"{ShortLabel(q.Label)} {q.Percent:0}%", tab = "quota",
-                        glyphColor = q.Percent >= 90 ? (Brush)new SolidColorBrush(Color.FromRgb(0xE0, 0x6C, 0x1F)) : accent,
-                        tip = string.Join("\n", _w.QuotaItems.Where(x => x.Percent.HasValue).Take(8).Select(x => $"{x.Label}  {x.Percent:0}%"))
-                    };
-                }
+                    return QuotaItem(accent);
                 case "weather":
                 {
                     var f = _w.CurrentForecast;
@@ -311,6 +305,58 @@ namespace IslandBar
             return null;
         }
 
+        private int _quotaTick;
+
+        /// <summary>
+        /// AI 額度：輪播（每 4 秒換下一個）／全部（每家取最高的那個數字）／只顯示用最多的。
+        /// 「全部」放不下時自動改成輪播。
+        /// </summary>
+        private Item QuotaItem(Brush accent)
+        {
+            var list = _w.QuotaItems?.Where(x => x.Percent.HasValue).ToList() ?? new List<QuotaItem>();
+            if (list.Count == 0) return null;
+            string tip = string.Join("\n", list.Take(12).Select(x => $"{x.Label}  {x.Percent:0}%" + (string.IsNullOrEmpty(x.ResetIn) ? "" : $"（{x.ResetIn}後重置）")));
+            Brush Tint(double? p) => p >= 90 ? new SolidColorBrush(Color.FromRgb(0xE0, 0x6C, 0x1F)) : accent;
+            string mode = _w.Settings.TaskbarQuotaMode ?? "rotate";
+
+            Item Rotate()
+            {
+                int i = (_quotaTick / 4) % list.Count;
+                var q = list[i];
+                return new Item
+                {
+                    id = "quota", glyph = "\uE9D9", text = $"{ShortLabel(q.Label)} {q.Percent:0}%", tab = "quota", glyphColor = Tint(q.Percent), tip = tip,
+                    alts = list.Select(x => $"{ShortLabel(x.Label)} {x.Percent:0}%").ToList()
+                };
+            }
+            if (mode == "top")
+            {
+                var q = list.OrderByDescending(x => x.Percent).First();
+                return new Item { id = "quota", glyph = "\uE9D9", text = $"{ShortLabel(q.Label)} {q.Percent:0}%", tab = "quota", glyphColor = Tint(q.Percent), tip = tip };
+            }
+            if (mode == "all")
+            {
+                var parts = list.GroupBy(x => string.IsNullOrEmpty(x.Group) ? x.Label : x.Group)
+                                .Select(g => (name: GroupName(g.Key), p: g.Max(x => x.Percent ?? 0)))
+                                .ToList();
+                return new Item
+                {
+                    id = "quota", glyph = "\uE9D9", text = string.Join(" · ", parts.Select(x => $"{x.name} {x.p:0}%")), tab = "quota",
+                    glyphColor = Tint(parts.Max(x => x.p)), tip = tip, fallback = Rotate()
+                };
+            }
+            return Rotate();
+        }
+
+        private static string GroupName(string g) => (g ?? "").ToLowerInvariant() switch
+        {
+            "claude" => "Claude",
+            "codex" => "Codex",
+            "antigravity" => "AG",
+            "gemini" => "Gemini",
+            _ => ShortLabel(g)
+        };
+
         private static string ShortLabel(string s)
         {
             s = (s ?? "").Trim();
@@ -350,6 +396,13 @@ namespace IslandBar
                 var el = MakeElement(it, null);
                 el.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
                 double w = el.DesiredSize.Width;
+                if (used + w > maxDip - 4 && it.fallback != null)
+                {
+                    var fb = it.fallback;
+                    el = MakeElement(fb, null);
+                    el.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+                    w = el.DesiredSize.Width;
+                }
                 if (used + w > maxDip - 4)
                 {
                     // 放不下：能縮短的縮短；不能的就跳過，讓後面比較短的（天氣、對話鈕）還有機會放進去
@@ -378,6 +431,18 @@ namespace IslandBar
                     TextTrimming = TextTrimming.CharacterEllipsis, FontWeight = _w.Settings.IslandFontWeight >= 1 ? FontWeights.Medium : FontWeights.Normal
                 };
                 if (maxWidth.HasValue) tb.MaxWidth = Math.Max(40, maxWidth.Value - 30);
+                if (it.alts != null && it.alts.Count > 1)
+                {
+                    // 輪播：寬度固定成最長那個的寬度
+                    double widest = 0;
+                    foreach (var a in it.alts)
+                    {
+                        var probe = new TextBlock { Text = a, FontSize = tb.FontSize, FontWeight = tb.FontWeight, FontFamily = FontFamily };
+                        probe.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+                        widest = Math.Max(widest, probe.DesiredSize.Width);
+                    }
+                    tb.Width = Math.Ceiling(widest) + 1;
+                }
                 sp.Children.Add(tb);
             }
             var b = new Border

@@ -44,6 +44,8 @@ namespace IslandBar
                 }
             }
             catch (Exception ex) { Log.Error("TaskbarStrip.Apply", ex); }
+            // 切換模式時額度欄要重算（工作列模式不放左邊的額度欄）
+            if (IsLoaded) { _stripSignature = null; try { UpdateQuotaStrip(); } catch (Exception ex) { Log.Error("TaskbarStrip.Quota", ex); } }
             UpdateTaskbarIslandVisibility();
         }
 
