@@ -352,9 +352,10 @@ namespace IslandBar
                 double w = el.DesiredSize.Width;
                 if (used + w > maxDip - 4)
                 {
-                    if (!it.shrinkable) break;
+                    // 放不下：能縮短的縮短；不能的就跳過，讓後面比較短的（天氣、對話鈕）還有機會放進去
+                    if (!it.shrinkable) continue;
                     double room = maxDip - 4 - used;
-                    if (room < 80) break;
+                    if (room < 80) continue;
                     el = MakeElement(it, room);
                     el.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
                     w = el.DesiredSize.Width;
