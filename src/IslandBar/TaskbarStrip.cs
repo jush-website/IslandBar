@@ -194,7 +194,7 @@ namespace IslandBar
             if (!IsVisible) Show();
             if (_hwnd != IntPtr.Zero)
                 NativeMethods.SetWindowPos(_hwnd, NativeMethods.HWND_TOPMOST, x, r.Top, wPx, r.Height, NativeMethods.SWP_NOACTIVATE);
-            DebugState = $"shown x={x} y={r.Top} w={wPx} h={r.Height} region={r.Left}-{r.Right} items={_row.Children.Count} {r.Why}";
+            DebugState = $"shown x={x} y={r.Top} w={wPx} h={r.Height} region={r.Left}-{r.Right} items={_row.Children.Count}/{items.Count}[{string.Join(",", items.Select(i => i.id))}] want=[{string.Join(",", _w.Settings.TaskbarItems ?? new List<string>())}] {r.Why}";
         }
 
         private double DpiScale()
@@ -464,10 +464,16 @@ namespace IslandBar
                 var reg = new Region { Top = bar.Top, Bottom = bar.Bottom };
                 int leftSpaceL = widgetsRight + pad, leftSpaceR = iconsLeft - pad;
                 int rightSpaceL = iconsRight + pad, rightSpaceR = trayLeft - pad;
-                if (slot == "right" || (slot == "left" && leftSpaceR - leftSpaceL < 80))
+                bool leftOk = leftSpaceR - leftSpaceL >= 80, rightOk = rightSpaceR - rightSpaceL >= 80;
+                if ((slot == "right" && (rightOk || !leftOk)) || (slot == "left" && !leftOk && rightOk))
                 {
                     reg.Left = rightSpaceL; reg.Right = rightSpaceR;
                     if (slot == "left") how += "（左邊沒空間，改放右邊）";
+                }
+                else if (slot == "right")
+                {
+                    reg.Left = leftSpaceL; reg.Right = leftSpaceR;
+                    how += "（系統匣旁沒空間，改放左邊）";
                 }
                 else if (slot == "custom")
                 {
