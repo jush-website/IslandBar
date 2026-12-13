@@ -184,7 +184,7 @@ namespace IslandBar
         private void UpdateChatFab()
         {
             if (FabBar == null) return;
-            bool hidden = _mode == IslandMode.Wheel || !IsLoaded || _userHidden || _fullscreenHidden || IslandParkedInTaskbar;
+            bool hidden = _mode == IslandMode.Wheel || !IsLoaded || _userHidden || _fullscreenHidden || TaskbarOnly;   // 工作列模式：對話鈕、電量在工作列那一條上
             bool showFab = _settings.ShowChatButton && Assistant != null;
             bool showBat = BatteryBarWanted;
             if (hidden || (!showFab && !showBat)) { FabBar.Visibility = Visibility.Collapsed; return; }

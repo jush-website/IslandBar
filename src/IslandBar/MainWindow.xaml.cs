@@ -351,6 +351,13 @@ namespace IslandBar
             const double topSideMargin = 24; // 左上 / 右上 離左右邊的距離
             double sc = Math.Clamp(_settings.Scale, MinScale, MaxScale);
 
+            // 工作列模式：從工作列往上展開，貼在點的那個項目上方（像系統匣的小視窗）
+            if (TaskbarOnly)
+            {
+                PositionAboveTaskbar();
+                return;
+            }
+
             // 拖曳過：沿著邊緣的自訂位置
             if (_settings.AlongEdge is double along)
             {
@@ -438,6 +445,7 @@ namespace IslandBar
         private CornerRadius CornersFor(double r)
         {
             if (_dragging) return new CornerRadius(17); // 拖曳中：浮起來的膠囊
+            if (TaskbarOnly) return new CornerRadius(Math.Min(r, 16));   // 工作列模式：浮在工作列上方，四個角都圓
             switch (_settings.Position)
             {
                 case IslandPosition.Left: return new CornerRadius(0, r, r, 0);

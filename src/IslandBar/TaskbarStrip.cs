@@ -391,7 +391,13 @@ namespace IslandBar
             {
                 e.Handled = true;
                 if (it.click != null) it.click();
-                else _w.ExpandFromTaskbar(it.tab);
+                else
+                {
+                    // 對齊點的那一項（螢幕實體像素）
+                    int? px = null;
+                    try { px = (int)b.PointToScreen(new Point(0, 0)).X; } catch { }
+                    _w.ExpandFromTaskbar(it.tab, px);
+                }
             };
             return b;
         }

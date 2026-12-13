@@ -262,6 +262,13 @@ namespace IslandBar
                     await Task.Delay(1200);
                     log.AppendLine($"expand from taskbar: islandVisible={_window.IslandVisual.Visibility}");
                     Save(_window.RootVisual, Path.Combine(dir, "taskbar-expanded.png"));
+                    {
+                        var sb2 = System.Windows.Forms.Screen.PrimaryScreen.Bounds;
+                        int hh2 = Math.Min(560, sb2.Height);
+                        using var bmp2 = new System.Drawing.Bitmap(sb2.Width, hh2);
+                        using (var gfx = System.Drawing.Graphics.FromImage(bmp2)) gfx.CopyFromScreen(sb2.Left, sb2.Bottom - hh2, 0, 0, new System.Drawing.Size(sb2.Width, hh2));
+                        bmp2.Save(Path.Combine(dir, "taskbar-expanded-screen.png"), System.Drawing.Imaging.ImageFormat.Png);
+                    }
                     _window.DebugCompact();
                     await Task.Delay(600);
                     log.AppendLine($"collapsed: islandVisible={_window.IslandVisual.Visibility}");

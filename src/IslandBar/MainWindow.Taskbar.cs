@@ -58,9 +58,44 @@ namespace IslandBar
             UpdateChatFab();
         }
 
-        /// <summary>點工作列上的項目：從上方展開動態島，直接到相關的分頁</summary>
-        public void ExpandFromTaskbar(string tab)
+        /// <summary>從工作列展開時要對齊的位置（螢幕實體像素的 X）；沒有就用工作列那一條的左邊</summary>
+        private int? _taskbarAnchorPx;
+
+        /// <summary>
+        /// 工作列模式的位置：動態島的底部貼著工作列上緣（留一點空隙），往上長；
+        /// 左右對齊點的那個項目，超出螢幕就往內推。
+        /// </summary>
+        private void PositionAboveTaskbar()
         {
+            double dev = DeviceScale();
+            var work = SystemParameters.WorkArea;   // 主螢幕扣掉工作列的範圍（工作列在下面時 Bottom＝工作列上緣）
+            var full = new Rect(0, 0, SystemParameters.PrimaryScreenWidth, SystemParameters.PrimaryScreenHeight);
+            const double gap = 8;
+            double anchorX;
+            if (_taskbarAnchorPx is int ax) anchorX = ax / dev;
+            else if (_strip != null && _strip.IsVisible && NativeMethods.GetWindowRect(new System.Windows.Interop.WindowInteropHelper(_strip).Handle, out var sr)) anchorX = sr.Left / dev;
+            else anchorX = work.Left + 12;
+
+            // 展開面板實際多寬（含左邊額度欄、縮放）
+            double sc = Math.Clamp(_settings.Scale, MinScale, MaxScale);
+            double panelW = (480 + (_quotaSideOn ? QuotaSideWidth : 0)) * sc;
+            double winW = Width, winH = Height;
+            // 視窗比面板寬：面板靠左，視窗左邊＝面板左邊
+            double left = Math.Clamp(anchorX - 8, work.Left + gap, Math.Max(work.Left + gap, work.Right - panelW - gap));
+            bool taskbarAtBottom = work.Bottom < full.Bottom - 1;
+            Left = left;
+            Top = (taskbarAtBottom ? work.Bottom - gap : full.Bottom - gap) - winH;
+            Island.HorizontalAlignment = HorizontalAlignment.Left;
+            Island.VerticalAlignment = VerticalAlignment.Bottom;
+            Island.Margin = new Thickness(0);
+            Island.BorderThickness = new Thickness(0);
+        }
+
+        /// <summary>點工作列上的項目：從工作列往上展開動態島，直接到相關的分頁</summary>
+        public void ExpandFromTaskbar(string tab, int? anchorPx = null)
+        {
+            _taskbarAnchorPx = anchorPx;
+            if (TaskbarOnly) PositionWindow();
             if (_userHidden) { _userHidden = false; UpdateVisibility(); }
             if (_hiddenToEdge) SetEdgeHidden(false, animate: false);
             if (_mode == IslandMode.Expanded && string.IsNullOrEmpty(tab)) { SetMode(IslandMode.Compact); return; }
