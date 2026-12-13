@@ -215,6 +215,7 @@ namespace IslandBar
             public bool shrinkable;   // 放不下時可以縮短（歌名、行程名稱）
             public List<string> alts;  // 輪播的所有文字：寬度固定成最長的那個，換的時候旁邊的不會跳來跳去
             public Item fallback;      // 放不下時改用這個（「全部」放不下 → 輪播）
+            public string template;    // 量寬度用的樣板：數字一直變（網速、CPU…）時寬度固定，旁邊的不會跳
         }
 
         private List<Item> BuildItems()
@@ -225,7 +226,10 @@ namespace IslandBar
             foreach (var id in wanted)
             {
                 var it = MakeItem(id);
-                if (it != null) list.Add(it);
+                if (it == null) continue;
+                it.template ??= WidthTemplate(it);
+                if (it.fallback != null) it.fallback.template ??= WidthTemplate(it.fallback);
+                list.Add(it);
             }
             return list;
         }
@@ -303,6 +307,24 @@ namespace IslandBar
                     return new Item { id = id, glyph = "", text = "", tip = "對話", click = () => ((App)Application.Current).OpenAssistant() };
             }
             return null;
+        }
+
+        /// <summary>
+        /// 寬度樣板：用最寬的情況量（數字都換成 8、位數取最多），
+        /// 這樣網速從 0B 變 12.3M、CPU 從 5% 變 100% 時，整條的長度都不會變。
+        /// </summary>
+        private static string WidthTemplate(Item it)
+        {
+            if (string.IsNullOrEmpty(it.text)) return null;
+            switch (it.id)
+            {
+                case "net": return "↓888.8M ↑888.8M";
+                case "cpu": return "888% · 888%";
+                case "energy": return "8888 W";
+                case "battery": return "888%";
+            }
+            // 其他（計時、行程倒數、額度、天氣）：每一串數字至少當 2 位、換成 8
+            return System.Text.RegularExpressions.Regex.Replace(it.text, @"\d+", m => new string('8', Math.Max(2, m.Length)));
         }
 
         private int _quotaTick;
@@ -431,11 +453,14 @@ namespace IslandBar
                     TextTrimming = TextTrimming.CharacterEllipsis, FontWeight = _w.Settings.IslandFontWeight >= 1 ? FontWeights.Medium : FontWeights.Normal
                 };
                 if (maxWidth.HasValue) tb.MaxWidth = Math.Max(40, maxWidth.Value - 30);
-                if (it.alts != null && it.alts.Count > 1)
+                var samples = new List<string>();
+                if (it.alts != null && it.alts.Count > 1) samples.AddRange(it.alts.Select(a => System.Text.RegularExpressions.Regex.Replace(a, @"\d+", m => new string('8', Math.Max(2, m.Length)))));
+                if (!string.IsNullOrEmpty(it.template)) samples.Add(it.template);
+                if (samples.Count > 0 && !maxWidth.HasValue)
                 {
-                    // 輪播：寬度固定成最長那個的寬度
+                    // 寬度固定成最寬的情況（輪播的每一項、數字變大時）
                     double widest = 0;
-                    foreach (var a in it.alts)
+                    foreach (var a in samples)
                     {
                         var probe = new TextBlock { Text = a, FontSize = tb.FontSize, FontWeight = tb.FontWeight, FontFamily = FontFamily };
                         probe.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
