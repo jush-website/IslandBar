@@ -168,6 +168,21 @@ namespace IslandBar
         public string MaximizedBehavior { get; set; } = "fade";
         /// <summary>展開時點動態島以外的地方就收起</summary>
         public bool CollapseOnOutsideClick { get; set; } = true;
+
+        // ---- 顯示位置：工作列 ----
+        /// <summary>top（螢幕上方的動態島）/ taskbar（放進工作列）/ both</summary>
+        public string IslandPlacement { get; set; } = "top";
+        /// <summary>工作列上的位置：left（工作列左邊）/ right（系統匣旁）/ custom</summary>
+        public string TaskbarSlot { get; set; } = "left";
+        /// <summary>自訂位置：0＝最左、1＝系統匣旁</summary>
+        public double TaskbarCustomPos { get; set; } = 0.1;
+        /// <summary>寬度自動（填滿那塊空白）；關掉就用 TaskbarMaxWidth</summary>
+        public bool TaskbarAutoWidth { get; set; } = true;
+        public int TaskbarMaxWidth { get; set; } = 420;
+        /// <summary>工作列上顯示什麼（照順序；放不下時從後面省略）</summary>
+        public List<string> TaskbarItems { get; set; } = new List<string> { "timer", "media", "next", "quota", "weather", "chat" };
+        /// <summary>工作列文字顏色：空白＝跟著 Windows 淺色／深色</summary>
+        public string TaskbarTextColor { get; set; } = "";
         public bool RecordSystemAudio { get; set; } = true;
         public bool RecordCursor { get; set; } = true;
         public int RecordFps { get; set; } = 30;

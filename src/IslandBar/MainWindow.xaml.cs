@@ -232,6 +232,7 @@ namespace IslandBar
         {
             _settings = settings;
             ApplyIslandTheme();
+            ApplyTaskbarStrip();
             _dotSignature = "#";
             RefreshItems();
             ApplyTabOrder();
@@ -561,6 +562,7 @@ namespace IslandBar
 
         private void ApplyMode(bool animate)
         {
+            if (TaskbarOnly) UpdateTaskbarIslandVisibility();
             ApplyCompactThickness();
             var size = TargetSize();
             double radius = _mode == IslandMode.Expanded ? 26 : (_mode == IslandMode.Hud || _mode == IslandMode.Voice ? 20 : CompactThickness / 2 + 1);
@@ -1186,8 +1188,7 @@ namespace IslandBar
         private void UpdateVisibility()
         {
             RefreshLoopAnimations();
-            Island.Visibility = (_userHidden || _fullscreenHidden) ? Visibility.Hidden : Visibility.Visible;
-            UpdateChatFab();   // 全螢幕、隱藏動態島時，旁邊的笑臉按鈕也一起收起來（對話小窗也會先藏起來）
+            UpdateTaskbarIslandVisibility();   // 隱藏、全螢幕、工作列模式收合時藏起來（裡面也會更新旁邊的笑臉）   // 全螢幕、隱藏動態島時，旁邊的笑臉按鈕也一起收起來（對話小窗也會先藏起來）
         }
 
         private int _notFullscreenTicks;

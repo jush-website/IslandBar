@@ -241,6 +241,35 @@ namespace IslandBar
                     await Task.Delay(1500);
                     Save(_window.RootVisual, Path.Combine(dir, "island-root-" + tab + ".png"));
                 }
+                // 工作列模式：抓整個螢幕下面那一條看位置
+                try
+                {
+                    var log = new System.Text.StringBuilder();
+                    foreach (var slot in new[] { "left", "right" })
+                    {
+                        _settings.IslandPlacement = "taskbar"; _settings.TaskbarSlot = slot;
+                        _window.ApplySettings(_settings);
+                        await Task.Delay(4500);
+                        var st = _window.TaskbarStripWindow;
+                        log.AppendLine($"{slot}: strip={(st == null ? "null" : st.DebugState)} islandVisible={_window.IslandVisual.Visibility}");
+                        var sb = System.Windows.Forms.Screen.PrimaryScreen.Bounds;
+                        int hh = 140;
+                        using var bmp = new System.Drawing.Bitmap(sb.Width, hh);
+                        using (var gfx = System.Drawing.Graphics.FromImage(bmp)) gfx.CopyFromScreen(sb.Left, sb.Bottom - hh, 0, 0, new System.Drawing.Size(sb.Width, hh));
+                        bmp.Save(Path.Combine(dir, $"taskbar-{slot}.png"), System.Drawing.Imaging.ImageFormat.Png);
+                    }
+                    _window.ExpandFromTaskbar("quota");
+                    await Task.Delay(1200);
+                    log.AppendLine($"expand from taskbar: islandVisible={_window.IslandVisual.Visibility}");
+                    Save(_window.RootVisual, Path.Combine(dir, "taskbar-expanded.png"));
+                    _window.DebugCompact();
+                    await Task.Delay(600);
+                    log.AppendLine($"collapsed: islandVisible={_window.IslandVisual.Visibility}");
+                    File.WriteAllText(Path.Combine(dir, "taskbar.txt"), log.ToString());
+                }
+                catch (Exception ex) { File.WriteAllText(Path.Combine(dir, "taskbar.txt"), "ERROR " + ex); }
+                _settings.IslandPlacement = "top"; _settings.TaskbarSlot = "left";
+                _window.ApplySettings(_settings);
                 // 不擋路：真的移動游標測一次
                 try { File.WriteAllText(Path.Combine(dir, "unobtrusive.txt"), await _window.DebugUnobtrusiveTest()); }
                 catch (Exception ex) { File.WriteAllText(Path.Combine(dir, "unobtrusive.txt"), "ERROR " + ex); }

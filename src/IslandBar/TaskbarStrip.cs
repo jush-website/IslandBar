@@ -1,0 +1,486 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Threading;
+using IslandBar.Services;
+using IslandBar.Services.Voice;
+using Microsoft.Win32;
+
+namespace IslandBar
+{
+    /// <summary>
+    /// 工作列模式：把動態島的資訊放進 Windows 工作列的空白處（開始鈕左邊、或圖示和系統匣之間），
+    /// 不再浮在畫面上方擋東西。
+    /// · 位置：工作列左邊／系統匣旁／自訂（滑桿）
+    /// · 寬度：自動填滿那塊空白（不蓋到工作列圖示），也可以設最長
+    /// · 顯示什麼、順序都可以選；放不下的照順序從後面省略，歌名會縮短
+    /// 視窗是透明的最上層小視窗，疊在工作列上面（工作列被點到會蓋過來，所以每秒把自己拉回上面）。
+    /// </summary>
+    public sealed class TaskbarStrip : Window
+    {
+        public static readonly (string id, string name, string glyph)[] AllItems =
+        {
+            ("timer", "計時／專注", ""),
+            ("media", "正在播放", ""),
+            ("next", "下一個行程", ""),
+            ("quota", "AI 額度", ""),
+            ("weather", "天氣", ""),
+            ("cpu", "CPU／記憶體", ""),
+            ("net", "網速", ""),
+            ("battery", "裝置電量", ""),
+            ("energy", "耗電", ""),
+            ("chat", "對話按鈕", ""),
+        };
+
+        private readonly MainWindow _w;
+        private readonly StackPanel _row = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        private readonly DispatcherTimer _tick = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+        private IntPtr _hwnd;
+        private int _layoutCountdown;
+        private Region _region;              // 可以放的範圍（實體像素）
+        private bool _measuring;
+        private Brush _fg, _dim, _hover;
+        private bool _lightTaskbar;
+
+        /// <summary>工作列上可以用的那一塊（實體像素）；null＝找不到或沒有空間</summary>
+        public sealed class Region
+        {
+            public int Left, Right, Top, Bottom;
+            public string Why = "";
+            public int Width => Right - Left;
+            public int Height => Bottom - Top;
+        }
+
+        public string DebugState { get; private set; } = "";
+
+        public TaskbarStrip(MainWindow w)
+        {
+            _w = w;
+            Title = "IslandBar 工作列";
+            WindowStyle = WindowStyle.None;
+            AllowsTransparency = true;
+            ResizeMode = ResizeMode.NoResize;
+            ShowInTaskbar = false;
+            ShowActivated = false;
+            Topmost = true;
+            // 幾乎透明（完全透明的地方點不到），看起來跟工作列融在一起
+            Background = new SolidColorBrush(Color.FromArgb(1, 0, 0, 0));
+            FontFamily = DarkUi.Text;
+            Width = 10; Height = 10; Left = -2000; Top = -2000;
+            TextOptions.SetTextFormattingMode(this, TextFormattingMode.Display);
+            Content = _row;
+            ReadTaskbarTheme();
+            SystemEvents.UserPreferenceChanged += OnUserPrefChanged;
+            SourceInitialized += (s, e) =>
+            {
+                _hwnd = new WindowInteropHelper(this).Handle;
+                long ex = NativeMethods.GetWindowLong(_hwnd, NativeMethods.GWL_EXSTYLE);
+                NativeMethods.SetWindowLong(_hwnd, NativeMethods.GWL_EXSTYLE, ex | NativeMethods.WS_EX_TOOLWINDOW | NativeMethods.WS_EX_NOACTIVATE);
+            };
+            _tick.Tick += (s, e) => Tick();
+            Loaded += (s, e) => { _tick.Start(); _layoutCountdown = 0; Tick(); };
+            Closed += (s, e) => { _tick.Stop(); SystemEvents.UserPreferenceChanged -= OnUserPrefChanged; };
+            MouseRightButtonUp += (s, e) => { e.Handled = true; ((App)Application.Current).OpenSettings("appearance", "工作列"); };
+        }
+
+        /// <summary>設定改了：重新讀顏色、重新量位置、重畫</summary>
+        public void Refresh()
+        {
+            ReadTaskbarTheme();
+            _lastSig = "";
+            _layoutCountdown = 0;
+            Tick();
+        }
+
+        private void OnUserPrefChanged(object sender, UserPreferenceChangedEventArgs e) =>
+            Dispatcher.BeginInvoke(new Action(() => { ReadTaskbarTheme(); _layoutCountdown = 0; Rebuild(); }));
+
+        /// <summary>工作列是淺色還是深色（Windows 設定 →「選擇您的預設 Windows 模式」）</summary>
+        private void ReadTaskbarTheme()
+        {
+            try
+            {
+                using var k = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
+                _lightTaskbar = k?.GetValue("SystemUsesLightTheme") is int v && v == 1;
+            }
+            catch { _lightTaskbar = false; }
+            var s = _w.Settings;
+            if (ColorPicker.TryParse(s.TaskbarTextColor, out var custom))
+            {
+                _fg = new SolidColorBrush(custom);
+                _dim = new SolidColorBrush(Color.FromArgb(0xB0, custom.R, custom.G, custom.B));
+            }
+            else
+            {
+                _fg = new SolidColorBrush(_lightTaskbar ? Color.FromRgb(0x1B, 0x1B, 0x1F) : Colors.White);
+                _dim = new SolidColorBrush(_lightTaskbar ? Color.FromArgb(0xB8, 0x1B, 0x1B, 0x1F) : Color.FromArgb(0xC0, 0xFF, 0xFF, 0xFF));
+            }
+            _hover = new SolidColorBrush(_lightTaskbar ? Color.FromArgb(0x16, 0, 0, 0) : Color.FromArgb(0x1C, 0xFF, 0xFF, 0xFF));
+        }
+
+        // ================================================================
+        //  每秒：內容、位置、保持在工作列上面
+        // ================================================================
+
+        private void Tick()
+        {
+            try
+            {
+                if (--_layoutCountdown <= 0 && !_measuring)
+                {
+                    _layoutCountdown = 3;   // 每 3 秒重新量一次工作列（圖示變多變少、換位置）
+                    _measuring = true;
+                    var s = _w.Settings;
+                    string slot = s.TaskbarSlot ?? "left";
+                    double custom = s.TaskbarCustomPos;
+                    Task.Run(() => MeasureTaskbar(slot, custom)).ContinueWith(t =>
+                    {
+                        _measuring = false;
+                        _region = t.IsFaulted ? null : t.Result;
+                        Dispatcher.BeginInvoke(new Action(Rebuild));
+                    });
+                }
+                else Rebuild();
+            }
+            catch (Exception ex) { Log.Error("TaskbarStrip", ex); }
+        }
+
+        private string _lastSig = "";
+
+        private void Rebuild()
+        {
+            var r = _region;
+            bool hide = r == null || _w.DebugFullscreenHidden || TaskbarHidden();
+            if (hide)
+            {
+                if (IsVisible) Hide();
+                DebugState = "hidden: " + (r == null ? "沒有空間或找不到工作列" : _w.DebugFullscreenHidden ? "全螢幕" : "工作列自動隱藏中");
+                return;
+            }
+            double scale = DpiScale();
+            int maxPx = r.Width;
+            if (!_w.Settings.TaskbarAutoWidth) maxPx = Math.Min(maxPx, (int)(Math.Clamp(_w.Settings.TaskbarMaxWidth, 120, 1600) * scale));
+            double maxDip = maxPx / scale;
+
+            var items = BuildItems();
+            string sig = string.Join("|", items.Select(i => i.text + i.glyph)) + "|" + maxDip.ToString("0") + _lightTaskbar;
+            if (sig != _lastSig)
+            {
+                _lastSig = sig;
+                Layout(items, maxDip, r.Height / scale);
+            }
+            _row.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            double wantDip = Math.Min(maxDip, Math.Ceiling(_row.DesiredSize.Width) + 4);
+            if (_row.Children.Count == 0) wantDip = 0;
+            if (wantDip < 8) { if (IsVisible) Hide(); DebugState = "hidden: 沒有要顯示的東西"; return; }
+
+            int wPx = (int)Math.Ceiling(wantDip * scale);
+            int x;
+            string slot = _w.Settings.TaskbarSlot ?? "left";
+            if (slot == "right") x = r.Right - wPx;                          // 貼著系統匣
+            else if (slot == "custom") x = Math.Clamp(r.Left, r.Left, r.Right - wPx);
+            else x = r.Left;                                                 // 貼著工作列左邊
+            Width = wantDip;
+            Height = r.Height / scale;
+            if (!IsVisible) Show();
+            if (_hwnd != IntPtr.Zero)
+                NativeMethods.SetWindowPos(_hwnd, NativeMethods.HWND_TOPMOST, x, r.Top, wPx, r.Height, NativeMethods.SWP_NOACTIVATE);
+            DebugState = $"shown x={x} y={r.Top} w={wPx} h={r.Height} region={r.Left}-{r.Right} items={_row.Children.Count} {r.Why}";
+        }
+
+        private double DpiScale()
+        {
+            try { return VisualTreeHelper.GetDpi(this).DpiScaleX; } catch { return 1; }
+        }
+
+        // ================================================================
+        //  內容
+        // ================================================================
+
+        private sealed class Item
+        {
+            public string id, glyph, text, tip, tab;
+            public Brush glyphColor;
+            public Action click;
+            public bool shrinkable;   // 放不下時可以縮短（歌名、行程名稱）
+        }
+
+        private List<Item> BuildItems()
+        {
+            var list = new List<Item>();
+            var s = _w.Settings;
+            var wanted = s.TaskbarItems ?? new List<string>();
+            foreach (var id in wanted)
+            {
+                var it = MakeItem(id);
+                if (it != null) list.Add(it);
+            }
+            return list;
+        }
+
+        private Item MakeItem(string id)
+        {
+            var now = DateTime.Now;
+            Brush accent = DarkUi.AccentText;
+            switch (id)
+            {
+                case "timer":
+                {
+                    string t = _w.FocusStatus ?? _w.TimerText;
+                    if (string.IsNullOrEmpty(t)) return null;
+                    return new Item { id = id, glyph = "", text = t, glyphColor = accent, tab = "calendar", tip = "計時／專注" };
+                }
+                case "media":
+                {
+                    var m = _w.CurrentMedia;
+                    if (m == null || string.IsNullOrWhiteSpace(m.Title)) return null;
+                    string t = m.Title + (string.IsNullOrWhiteSpace(m.Artist) ? "" : " · " + m.Artist);
+                    return new Item
+                    {
+                        id = id, glyph = m.IsPlaying ? "" : "", text = t, shrinkable = true, glyphColor = accent,
+                        tip = $"{m.Title}\n{m.Artist}\n點一下：播放／暫停；右鍵：設定", click = () => _w.MediaPlayPause()
+                    };
+                }
+                case "next":
+                {
+                    var next = NextThing(now);
+                    if (next == null) return null;
+                    return new Item { id = id, glyph = "", text = next.Value.text, shrinkable = true, tab = "calendar", tip = next.Value.tip };
+                }
+                case "quota":
+                {
+                    var q = _w.QuotaItems?.Where(x => x.Percent.HasValue).OrderByDescending(x => x.Percent).FirstOrDefault();
+                    if (q == null) return null;
+                    return new Item
+                    {
+                        id = id, glyph = "", text = $"{ShortLabel(q.Label)} {q.Percent:0}%", tab = "quota",
+                        glyphColor = q.Percent >= 90 ? (Brush)new SolidColorBrush(Color.FromRgb(0xE0, 0x6C, 0x1F)) : accent,
+                        tip = string.Join("\n", _w.QuotaItems.Where(x => x.Percent.HasValue).Take(8).Select(x => $"{x.Label}  {x.Percent:0}%"))
+                    };
+                }
+                case "weather":
+                {
+                    var f = _w.CurrentForecast;
+                    if (f == null) return null;
+                    return new Item
+                    {
+                        id = id, glyph = null, text = $"{WeatherService.Glyph(f.Code, f.IsDay)} {f.Temp:0}°", tab = "weather",
+                        tip = $"{_w.CityName} {WeatherService.Describe(f.Code)} {f.Temp:0}°"
+                    };
+                }
+                case "cpu":
+                {
+                    var st = _w.Stats;
+                    if (st == null) return null;
+                    return new Item { id = id, glyph = "", text = $"{st.CpuPercent:0}% · {st.RamPercent:0}%", tab = "stats", tip = $"CPU {st.CpuPercent:0}%\n記憶體 {st.RamPercent:0}%（{st.RamUsedGb:0.0}/{st.RamTotalGb:0} GB）" };
+                }
+                case "net":
+                {
+                    var st = _w.Stats;
+                    if (st == null) return null;
+                    return new Item { id = id, glyph = "", text = $"↓{Speed(st.DownBytesPerSec)} ↑{Speed(st.UpBytesPerSec)}", tab = "stats", tip = "網路速度" };
+                }
+                case "battery":
+                {
+                    var b = _w.DeviceBatteries?.Where(d => d.Percent >= 0).OrderBy(d => d.Percent).FirstOrDefault();
+                    if (b == null) return null;
+                    return new Item
+                    {
+                        id = id, glyph = "", text = $"{b.Percent}%", tip = string.Join("\n", _w.DeviceBatteries.Select(d => $"{d.Name}  {d.Percent}%")),
+                        glyphColor = b.Percent <= 20 ? new SolidColorBrush(Color.FromRgb(0xD6, 0x3B, 0x30)) : accent
+                    };
+                }
+                case "energy":
+                {
+                    var en = _w.Energy;
+                    if (en == null || !en.HasSample) return null;
+                    return new Item { id = id, glyph = "", text = $"{en.TotalW:0} W", tab = "energy", tip = $"現在約 {en.TotalW:0} W，今天 {en.KwhOn(now.Date):0.00} 度" };
+                }
+                case "chat":
+                    return new Item { id = id, glyph = "", text = "", tip = "對話", click = () => ((App)Application.Current).OpenAssistant() };
+            }
+            return null;
+        }
+
+        private static string ShortLabel(string s)
+        {
+            s = (s ?? "").Trim();
+            return s.Length > 14 ? s.Substring(0, 14) + "…" : s;
+        }
+
+        private static string Speed(double bps)
+        {
+            if (bps >= 1024 * 1024) return $"{bps / 1024 / 1024:0.0}M";
+            if (bps >= 1024) return $"{bps / 1024:0}K";
+            return $"{bps:0}B";
+        }
+
+        /// <summary>下一個行程或提醒（今天、還沒開始的）</summary>
+        private (string text, string tip)? NextThing(DateTime now)
+        {
+            var cands = new List<(DateTime t, string name)>();
+            foreach (var e in _w.CalendarEvents ?? Array.Empty<CalEvent>())
+                if (!e.AllDay && e.Start > now && e.Start.Date == now.Date) cands.Add((e.Start, e.Summary));
+            foreach (var r in _w.Assistant?.Reminders ?? new List<Reminder>())
+                if (r.Due > now && r.Due.Date == now.Date) cands.Add((r.Due, r.IsTimer ? "計時" : r.Text));
+            foreach (var b in PlannerStore.Instance.BlocksOn(now)) if (b.Start > now) cands.Add((b.Start, b.Title));
+            if (cands.Count == 0) return null;
+            var n = cands.OrderBy(c => c.t).First();
+            var left = n.t - now;
+            string when = left.TotalMinutes < 60 ? $"{Math.Ceiling(left.TotalMinutes):0} 分後" : n.t.ToString("HH:mm");
+            return ($"{when} {n.name}", $"{n.t:HH:mm} {n.name}");
+        }
+
+        /// <summary>照順序放，放不下的：可縮短的先縮短，還是放不下就省略後面的</summary>
+        private void Layout(List<Item> items, double maxDip, double heightDip)
+        {
+            _row.Children.Clear();
+            double used = 0;
+            foreach (var it in items)
+            {
+                var el = MakeElement(it, null);
+                el.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+                double w = el.DesiredSize.Width;
+                if (used + w > maxDip - 4)
+                {
+                    if (!it.shrinkable) break;
+                    double room = maxDip - 4 - used;
+                    if (room < 80) break;
+                    el = MakeElement(it, room);
+                    el.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+                    w = el.DesiredSize.Width;
+                }
+                _row.Children.Add(el);
+                used += w;
+            }
+        }
+
+        private FrameworkElement MakeElement(Item it, double? maxWidth)
+        {
+            var sp = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            if (it.glyph != null)
+                sp.Children.Add(new TextBlock { Text = it.glyph, FontFamily = DarkUi.Icons, FontSize = 13, Foreground = it.glyphColor ?? _dim, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, string.IsNullOrEmpty(it.text) ? 0 : 6, 0) });
+            if (!string.IsNullOrEmpty(it.text))
+            {
+                var tb = new TextBlock
+                {
+                    Text = it.text, FontSize = 12.5, Foreground = _fg, VerticalAlignment = VerticalAlignment.Center,
+                    TextTrimming = TextTrimming.CharacterEllipsis, FontWeight = _w.Settings.IslandFontWeight >= 1 ? FontWeights.Medium : FontWeights.Normal
+                };
+                if (maxWidth.HasValue) tb.MaxWidth = Math.Max(40, maxWidth.Value - 30);
+                sp.Children.Add(tb);
+            }
+            var b = new Border
+            {
+                Child = sp, Padding = new Thickness(8, 4, 8, 4), Margin = new Thickness(1, 0, 1, 0), CornerRadius = new CornerRadius(6),
+                Background = Brushes.Transparent, Cursor = Cursors.Hand, ToolTip = it.tip, VerticalAlignment = VerticalAlignment.Center
+            };
+            b.MouseEnter += (s, e) => b.Background = _hover;
+            b.MouseLeave += (s, e) => b.Background = Brushes.Transparent;
+            b.MouseLeftButtonUp += (s, e) =>
+            {
+                e.Handled = true;
+                if (it.click != null) it.click();
+                else _w.ExpandFromTaskbar(it.tab);
+            };
+            return b;
+        }
+
+        // ================================================================
+        //  量工作列（背景執行緒，用 UI Automation 找開始鈕、工作列圖示、系統匣）
+        // ================================================================
+
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern IntPtr FindWindow(string cls, string name);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string cls, string name);
+
+        private static bool TaskbarHidden()
+        {
+            var tb = FindWindow("Shell_TrayWnd", null);
+            if (tb == IntPtr.Zero || !NativeMethods.IsWindowVisible(tb)) return true;
+            if (!NativeMethods.GetWindowRect(tb, out var r)) return true;
+            var mon = NativeMethods.MonitorFromWindow(tb, NativeMethods.MONITOR_DEFAULTTOPRIMARY);
+            var mi = new NativeMethods.MONITORINFO { cbSize = Marshal.SizeOf<NativeMethods.MONITORINFO>() };
+            if (!NativeMethods.GetMonitorInfo(mon, ref mi)) return false;
+            // 自動隱藏時工作列會滑到螢幕外，只剩 1~2 px
+            int visibleH = Math.Min(r.Bottom, mi.rcMonitor.Bottom) - Math.Max(r.Top, mi.rcMonitor.Top);
+            return visibleH < 8;
+        }
+
+        /// <summary>算出可以放的範圍（實體像素）</summary>
+        public static Region MeasureTaskbar(string slot, double customPos)
+        {
+            IntPtr old = IntPtr.Zero;
+            try { old = NativeMethods.SetThreadDpiAwarenessContext((IntPtr)(-4)); } catch { }
+            try
+            {
+                var tb = FindWindow("Shell_TrayWnd", null);
+                if (tb == IntPtr.Zero || !NativeMethods.GetWindowRect(tb, out var bar)) return null;
+                int barW = bar.Right - bar.Left, barH = bar.Bottom - bar.Top;
+                if (barW < barH * 2) return null;   // 直的工作列（放在左右兩側）不支援
+
+                // 系統匣（右邊的時鐘、圖示）
+                int trayLeft = bar.Right - Math.Min(360, barW / 4);
+                var tray = FindWindowEx(tb, IntPtr.Zero, "TrayNotifyWnd", null);
+                if (tray != IntPtr.Zero && NativeMethods.GetWindowRect(tray, out var tr) && tr.Right > tr.Left) trayLeft = tr.Left;
+
+                // 工作列上的按鈕（開始、搜尋、釘選的程式…）與小工具（天氣）按鈕
+                int iconsLeft = int.MaxValue, iconsRight = int.MinValue, widgetsRight = bar.Left;
+                string how = "uia";
+                try
+                {
+                    var root = AutomationElement.FromHandle(tb);
+                    var buttons = root.FindAll(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Button));
+                    foreach (AutomationElement b in buttons)
+                    {
+                        System.Windows.Rect rc;
+                        string aid;
+                        try { rc = b.Current.BoundingRectangle; aid = b.Current.AutomationId ?? ""; } catch { continue; }
+                        if (rc.IsEmpty || rc.Width < 4) continue;
+                        if (rc.Left >= trayLeft - 2) continue;   // 系統匣裡的
+                        if (aid == "WidgetsButton") { widgetsRight = Math.Max(widgetsRight, (int)rc.Right); continue; }
+                        iconsLeft = Math.Min(iconsLeft, (int)rc.Left);
+                        iconsRight = Math.Max(iconsRight, (int)rc.Right);
+                    }
+                }
+                catch { how = "uia-failed"; }
+                if (iconsLeft == int.MaxValue)
+                {
+                    // 讀不到：Windows 11 預設置中，假設圖示佔中間 40%
+                    how = "guess";
+                    iconsLeft = bar.Left + (int)(barW * 0.30);
+                    iconsRight = bar.Right - (int)(barW * 0.30);
+                }
+
+                int pad = Math.Max(6, barH / 8);
+                var reg = new Region { Top = bar.Top, Bottom = bar.Bottom };
+                int leftSpaceL = widgetsRight + pad, leftSpaceR = iconsLeft - pad;
+                int rightSpaceL = iconsRight + pad, rightSpaceR = trayLeft - pad;
+                if (slot == "right" || (slot == "left" && leftSpaceR - leftSpaceL < 80))
+                {
+                    reg.Left = rightSpaceL; reg.Right = rightSpaceR;
+                    if (slot == "left") how += "（左邊沒空間，改放右邊）";
+                }
+                else if (slot == "custom")
+                {
+                    // 自訂：滑桿決定從哪裡開始（0＝最左、1＝系統匣旁），但不會蓋到圖示
+                    int x = bar.Left + (int)(barW * Math.Clamp(customPos, 0, 1));
+                    if (x < iconsLeft) { reg.Left = Math.Max(leftSpaceL, x); reg.Right = leftSpaceR; }
+                    else { reg.Left = Math.Max(rightSpaceL, Math.Min(x, rightSpaceR - 80)); reg.Right = rightSpaceR; }
+                }
+                else { reg.Left = leftSpaceL; reg.Right = leftSpaceR; }
+                reg.Why = $"{how} bar={bar.Left}-{bar.Right} icons={iconsLeft}-{iconsRight} tray={trayLeft} widgets={widgetsRight}";
+                return reg.Width >= 60 ? reg : null;
+            }
+            finally { if (old != IntPtr.Zero) try { NativeMethods.SetThreadDpiAwarenessContext(old); } catch { } }
+        }
+    }
+}

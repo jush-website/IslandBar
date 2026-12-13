@@ -421,6 +421,7 @@ namespace IslandBar
         private void BuildAppearance(StackPanel p)
         {
             p.Children.Add(PageTitle("外觀與位置"));
+            BuildPlacement(p);
             p.Children.Add(Heading("位置"));
             p.Children.Add(Segmented(new[] { ("上方置中", IslandPosition.TopCenter), ("左上", IslandPosition.TopLeft), ("右上", IslandPosition.TopRight), ("左側", IslandPosition.Left), ("右側", IslandPosition.Right) },
                 S.AlongEdge == null ? S.Position : (IslandPosition?)null, v => { S.Position = v; S.AlongEdge = null; Changed(); }));
@@ -455,6 +456,93 @@ namespace IslandBar
             p.Children.Add(Check("24 小時制", S.Use24Hour, v => { S.Use24Hour = v; Changed(); }));
             p.Children.Add(Check("動態島旁邊顯示對話按鈕（按一下打開對話小窗，再按一次收起）", S.ShowChatButton, v => { S.ShowChatButton = v; Changed(); }));
             p.Children.Add(Check("點對話小窗旁邊就自動收起", S.ChatDockAutoClose, v => { S.ChatDockAutoClose = v; Changed(); }));
+        }
+
+        /// <summary>顯示在哪裡：螢幕上方／工作列／兩個都要，和工作列那一條的設定</summary>
+        private void BuildPlacement(StackPanel p)
+        {
+            p.Children.Add(Heading("顯示在哪裡"));
+            var tb = new StackPanel();
+            void Vis() => tb.Visibility = (S.IslandPlacement is "taskbar" or "both") ? Visibility.Visible : Visibility.Collapsed;
+            p.Children.Add(Segmented(new[] { ("螢幕上方（動態島）", 0), ("工作列裡", 1), ("兩個都要", 2) },
+                S.IslandPlacement == "taskbar" ? 1 : S.IslandPlacement == "both" ? 2 : 0,
+                v => { S.IslandPlacement = v == 1 ? "taskbar" : v == 2 ? "both" : "top"; Changed(); Vis(); }));
+            p.Children.Add(Note("「工作列裡」：資訊放進 Windows 工作列的空白處，上方的動態島平常不出現，點工作列上的項目或按展開快捷鍵才從上方展開，有通知時也會短暫出現。"));
+
+            tb.Children.Add(Heading("工作列", 14));
+            var custom = Slider(0, 100, Math.Clamp(S.TaskbarCustomPos * 100, 0, 100), v => { S.TaskbarCustomPos = v / 100.0; Changed(); }, v => v < 50 ? "靠左" : "靠右");
+            custom.Visibility = S.TaskbarSlot == "custom" ? Visibility.Visible : Visibility.Collapsed;
+            tb.Children.Add(Labeled("放在哪裡", Segmented(new[] { ("工作列左邊", 0), ("系統匣旁", 1), ("自訂", 2) },
+                S.TaskbarSlot == "right" ? 1 : S.TaskbarSlot == "custom" ? 2 : 0,
+                v => { S.TaskbarSlot = v == 1 ? "right" : v == 2 ? "custom" : "left"; custom.Visibility = v == 2 ? Visibility.Visible : Visibility.Collapsed; Changed(); })));
+            tb.Children.Add(custom);
+            tb.Children.Add(Note("不會蓋到工作列上的程式圖示：圖示變多、變少時會自動讓開。左邊放不下時會自動改放系統匣旁。"));
+
+            var maxW = Labeled("最長", Slider(160, 1200, Math.Clamp(S.TaskbarMaxWidth, 160, 1200), v => { S.TaskbarMaxWidth = (int)Math.Round(v / 10) * 10; Changed(); }, v => $"{Math.Round(v / 10) * 10:0} px"));
+            maxW.Visibility = S.TaskbarAutoWidth ? Visibility.Collapsed : Visibility.Visible;
+            tb.Children.Add(Check("寬度自動：空白多長就顯示多少（放不下的從清單後面省略，歌名會縮短）", S.TaskbarAutoWidth, v => { S.TaskbarAutoWidth = v; maxW.Visibility = v ? Visibility.Collapsed : Visibility.Visible; Changed(); }));
+            tb.Children.Add(maxW);
+
+            tb.Children.Add(Heading("顯示什麼（上面的優先）", 14));
+            var list = new StackPanel();
+            void BuildList()
+            {
+                list.Children.Clear();
+                var chosen = (S.TaskbarItems ?? new List<string>()).Where(id => TaskbarStrip.AllItems.Any(a => a.id == id)).ToList();
+                var order = chosen.Concat(TaskbarStrip.AllItems.Select(a => a.id).Where(id => !chosen.Contains(id))).ToList();
+                foreach (var id in order)
+                {
+                    var def = TaskbarStrip.AllItems.First(a => a.id == id);
+                    bool on = chosen.Contains(id);
+                    var row = new DockPanel { Margin = new Thickness(0, 2, 0, 2) };
+                    var btns = new StackPanel { Orientation = Orientation.Horizontal };
+                    if (on)
+                    {
+                        string iid = id;
+                        btns.Children.Add(DarkUi.IconButton("\uE70E", "往前", () => { Move(iid, -1); }, 26, 11));
+                        btns.Children.Add(DarkUi.IconButton("\uE70D", "往後", () => { Move(iid, 1); }, 26, 11));
+                    }
+                    DockPanel.SetDock(btns, Dock.Right);
+                    row.Children.Add(btns);
+                    string cid = id;
+                    var cb = Check(def.name, on, v =>
+                    {
+                        var l = (S.TaskbarItems ?? new List<string>()).ToList();
+                        l.Remove(cid);
+                        if (v) l.Add(cid);
+                        S.TaskbarItems = l;
+                        Changed();
+                        Dispatcher.BeginInvoke(new Action(BuildList));
+                    });
+                    row.Children.Add(cb);
+                    list.Children.Add(row);
+                }
+            }
+            void Move(string id, int dir)
+            {
+                var l = (S.TaskbarItems ?? new List<string>()).ToList();
+                int i = l.IndexOf(id), j = i + dir;
+                if (i < 0 || j < 0 || j >= l.Count) return;
+                (l[i], l[j]) = (l[j], l[i]);
+                S.TaskbarItems = l;
+                Changed();
+                BuildList();
+            }
+            BuildList();
+            tb.Children.Add(list);
+            tb.Children.Add(Note("沒有資料的項目（沒在播歌、今天沒行程、沒有計時）會自動不顯示。點項目會從上方展開對應的分頁；點歌名是播放／暫停；在工作列那一條上按右鍵可以回到這裡。"));
+
+            bool customText = ColorPicker.TryParse(S.TaskbarTextColor, out var tcol);
+            var picker = new ColorPicker(customText ? tcol : Colors.White, c => { S.TaskbarTextColor = ColorPicker.Hex(c); Changed(); }, Fg, Dim, DarkUi.Field) { Visibility = customText ? Visibility.Visible : Visibility.Collapsed };
+            tb.Children.Add(Labeled("文字顏色", Segmented(new[] { ("跟著 Windows", 0), ("自訂", 1) }, customText ? 1 : 0, v =>
+            {
+                if (v == 1) { S.TaskbarTextColor = ColorPicker.Hex(picker.Value); picker.Visibility = Visibility.Visible; }
+                else { S.TaskbarTextColor = ""; picker.Visibility = Visibility.Collapsed; }
+                Changed();
+            })));
+            tb.Children.Add(picker);
+            Vis();
+            p.Children.Add(tb);
         }
 
         /// <summary>不擋路：展開方式、停多久才展開、點擊穿透、視窗放到最大時、點旁邊收起</summary>

@@ -59,6 +59,7 @@ namespace IslandBar
             if (!IsVisible || _hwnd == IntPtr.Zero) return false;
             try
             {
+                if (Island.Visibility != Visibility.Visible) return false;   // 藏起來（工作列模式、隱藏）時不算
                 if (Inside(Island, screen, 2)) return true;
                 // 旁邊的對話表情鈕、電量泡泡：小小的按鈕，不穿透、不用停，一移上去就能按
                 if (FabBar.Visibility == Visibility.Visible && Inside(FabBar, screen, 3)) { overFab = true; return false; }
