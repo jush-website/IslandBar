@@ -1247,7 +1247,16 @@ namespace IslandBar
 
                 // 先看前景視窗在哪個螢幕：不是動態島的螢幕就不用藏
                 IntPtr mon = NativeMethods.MonitorFromWindow(fg, NativeMethods.MONITOR_DEFAULTTONEAREST);
-                if (mon != IslandMonitorHandle()) { why += "（在別的螢幕）"; return false; }
+                if (mon != IslandMonitorHandle())
+                {
+                    // 前景在別的螢幕（例如全螢幕看影片時去點另一個螢幕）：
+                    // 不能就當作「不是全螢幕」，要看動態島那個螢幕最上面的視窗是不是還蓋滿整個螢幕
+                    var top = TopAppWindowOn(IslandMonitorHandle(), out string topWhy);
+                    if (top == IntPtr.Zero) { why += "（在別的螢幕；這個螢幕沒有視窗）"; return false; }
+                    bool c = CoversMonitor(top, IslandMonitorHandle(), out string cw);
+                    why += $"（在別的螢幕；這個螢幕最上面是 {topWhy}{cw}）";
+                    return c;
+                }
 
                 // 簡報模式（Windows 的「展示模式」）
                 if (NativeMethods.SHQueryUserNotificationState(out int quns) == 0 && quns == 4) { why += "（簡報模式）"; return true; }
@@ -1280,6 +1289,50 @@ namespace IslandBar
                 why = ex.Message;
                 return null;
             }
+        }
+
+        [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern IntPtr GetTopWindow(IntPtr hWnd);
+        [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern IntPtr GetWindow(IntPtr hWnd, uint cmd);
+        [System.Runtime.InteropServices.DllImport("dwmapi.dll")] private static extern int DwmGetWindowAttribute(IntPtr hwnd, int attr, out int value, int size);
+
+        /// <summary>
+        /// 照疊放順序（最上面的先）找出某個螢幕上「最上面的一般程式視窗」：
+        /// 跳過看不到的、被隱藏（cloaked）的、縮小的、小工具視窗、系統畫面、工作列、IslandBar 自己的視窗。
+        /// </summary>
+        private IntPtr TopAppWindowOn(IntPtr mon, out string desc)
+        {
+            desc = "";
+            int guard = 0;
+            for (IntPtr h = GetTopWindow(IntPtr.Zero); h != IntPtr.Zero && guard++ < 600; h = GetWindow(h, 2 /* GW_HWNDNEXT */))
+            {
+                if (!NativeMethods.IsWindowVisible(h) || NativeMethods.IsIconic(h)) continue;
+                if (DwmGetWindowAttribute(h, 14 /* DWMWA_CLOAKED */, out int cloaked, 4) == 0 && cloaked != 0) continue;
+                long ex = NativeMethods.GetWindowLong(h, NativeMethods.GWL_EXSTYLE);
+                if ((ex & NativeMethods.WS_EX_TOOLWINDOW) != 0) continue;
+                NativeMethods.GetWindowThreadProcessId(h, out uint pid);
+                if (pid == (uint)Environment.ProcessId) continue;
+                string cls = NativeMethods.GetClassName(h) ?? "";
+                if (cls is "Progman" or "WorkerW" or "Shell_TrayWnd" or "Shell_SecondaryTrayWnd" || ShellOverlayClasses.Contains(cls)) continue;
+                if (!NativeMethods.GetWindowRect(h, out var r) || r.Right - r.Left < 50 || r.Bottom - r.Top < 50) continue;
+                if (NativeMethods.MonitorFromWindow(h, NativeMethods.MONITOR_DEFAULTTONEAREST) != mon) continue;
+                desc = cls + " / " + FsProcessName(pid);
+                return h;
+            }
+            return IntPtr.Zero;
+        }
+
+        /// <summary>視窗看得到的範圍有沒有蓋滿整個螢幕</summary>
+        private static bool CoversMonitor(IntPtr h, IntPtr mon, out string desc)
+        {
+            desc = "";
+            if (!NativeMethods.GetWindowRect(h, out var wr)) return false;
+            if (NativeMethods.DwmGetWindowAttribute(h, 9, out NativeMethods.RECT vis, System.Runtime.InteropServices.Marshal.SizeOf<NativeMethods.RECT>()) == 0
+                && vis.Right > vis.Left && vis.Bottom > vis.Top)
+                wr = vis;
+            var mi = new NativeMethods.MONITORINFO { cbSize = System.Runtime.InteropServices.Marshal.SizeOf<NativeMethods.MONITORINFO>() };
+            if (!NativeMethods.GetMonitorInfo(mon, ref mi)) return false;
+            desc = $"，{wr.Right - wr.Left}×{wr.Bottom - wr.Top}";
+            return wr.Left <= mi.rcMonitor.Left && wr.Top <= mi.rcMonitor.Top && wr.Right >= mi.rcMonitor.Right && wr.Bottom >= mi.rcMonitor.Bottom;
         }
 
         private static readonly Dictionary<uint, string> _fsProcNames = new Dictionary<uint, string>();
