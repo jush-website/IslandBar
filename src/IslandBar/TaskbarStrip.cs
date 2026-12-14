@@ -347,7 +347,7 @@ namespace IslandBar
                 var q = list[i];
                 return new Item
                 {
-                    id = "quota", glyph = "\uE9D9", text = $"{ShortLabel(q.Label)} {q.Percent:0}%", tab = "quota", glyphColor = Tint(q.Percent), tip = tip,
+                    id = "quota", glyph = "\uE9D9", text = $"{ShortLabel(q.Label)} {q.Percent:0}%", tab = "quota", glyphColor = Tint(q.Percent), tip = tip, shrinkable = true,
                     alts = list.Select(x => $"{ShortLabel(x.Label)} {x.Percent:0}%").ToList()
                 };
             }
@@ -408,40 +408,98 @@ namespace IslandBar
             return ($"{when} {n.name}", $"{n.t:HH:mm} {n.name}");
         }
 
-        /// <summary>照順序放，放不下的：可縮短的先縮短，還是放不下就省略後面的</summary>
+        /// <summary>每一項的最寬（DIP，整項含圖示）；0＝不限。設定裡可以調，沒設就用預設（歌名、行程比較長，預設收窄一點）</summary>
+        public static int DefaultItemWidth(string id) => id switch { "media" => 180, "next" => 160, _ => 0 };
+
+        private double ItemCap(Item it)
+        {
+            var d = _w.Settings.TaskbarItemWidths;
+            int v = d != null && d.TryGetValue(it.id, out int x) ? x : DefaultItemWidth(it.id);
+            return v <= 0 ? double.PositiveInfinity : v;
+        }
+
+        /// <summary>
+        /// 自動分配：
+        /// 1. 照順序，每一項先只拿「最少需要的寬度」（數字類拿完整寬度；歌名、行程、輪播額度最少約 60px 的字），放得下的才放；
+        /// 2. 剩下的空間再照順序分給可以變長的項目，每項不超過自己設定的最寬。
+        /// 這樣一首很長的歌名不會把天氣、網速擠掉。
+        /// </summary>
         private void Layout(List<Item> items, double maxDip, double heightDip)
         {
             _row.Children.Clear();
+            double budget = maxDip - 4;
+            var plans = new List<(Item it, double chrome, double minW, double fullW)>();
             double used = 0;
-            foreach (var it in items)
+            foreach (var orig in items)
             {
-                var el = MakeElement(it, null);
-                el.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-                double w = el.DesiredSize.Width;
-                if (used + w > maxDip - 4 && it.fallback != null)
+                var it = orig;
+                var p = Plan(it);
+                if (used + p.minW > budget && it.fallback != null) { it = it.fallback; p = Plan(it); }
+                if (used + p.minW > budget) continue;   // 放不下就跳過，後面短的還有機會
+                plans.Add((it, p.chrome, p.minW, p.fullW));
+                used += p.minW;
+            }
+            double extra = budget - used;
+            foreach (var pl in plans)
+            {
+                double w = pl.minW;
+                if (pl.fullW > pl.minW && extra > 0)
                 {
-                    var fb = it.fallback;
-                    el = MakeElement(fb, null);
-                    el.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-                    w = el.DesiredSize.Width;
+                    double give = Math.Min(pl.fullW - pl.minW, extra);
+                    w += give;
+                    extra -= give;
                 }
-                if (used + w > maxDip - 4)
-                {
-                    // 放不下：能縮短的縮短；不能的就跳過，讓後面比較短的（天氣、對話鈕）還有機會放進去
-                    if (!it.shrinkable) continue;
-                    double room = maxDip - 4 - used;
-                    if (room < 80) continue;
-                    el = MakeElement(it, room);
-                    el.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-                    w = el.DesiredSize.Width;
-                }
-                _row.Children.Add(el);
-                used += w;
+                double? textMax = w < pl.fullW - 0.5 || pl.it.shrinkable ? Math.Max(20, w - pl.chrome) : (double?)null;
+                _row.Children.Add(MakeElement(pl.it, textMax));
             }
         }
 
-        private FrameworkElement MakeElement(Item it, double? maxWidth)
+        /// <summary>一項的「外框寬（圖示＋留白）、最少寬、想要的寬（不超過設定的最寬）」</summary>
+        private (double chrome, double minW, double fullW) Plan(Item it)
         {
+            var el = MakeElement(it, null, out var tb);
+            el.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            double nat = el.DesiredSize.Width;
+            double textW = tb?.DesiredSize.Width ?? 0;
+            double chrome = nat - textW;
+            double full = it.shrinkable ? Math.Min(nat, Math.Max(chrome + 40, ItemCap(it))) : nat;
+            double min = it.shrinkable ? Math.Min(full, chrome + 60) : full;
+            return (chrome, min, full);
+        }
+
+        private FrameworkElement MakeElement(Item it, double? maxWidth) => MakeElement(it, maxWidth, out _);
+
+        /// <summary>自動測試：用假的項目（很長的歌名、行程、輪播額度、天氣、網速、對話鈕）排排看，回報每一項多寬</summary>
+        public string DebugLayout(double maxDip)
+        {
+            var items = new List<Item>
+            {
+                new Item { id = "media", glyph = "\uE768", text = "埃及人為何要給牛肉裹上一層泥巴？· 奧路菲 OrpheusTV 很長很長的頻道名稱", shrinkable = true },
+                new Item { id = "next", glyph = "\uE787", text = "08:00 瑋(早)", shrinkable = true },
+                new Item { id = "quota", glyph = "\uE9D9", text = "Claude 週 65%", shrinkable = true, alts = new List<string> { "Claude 週 65%", "Claude 5小時 45%", "Codex 週 37%" } },
+                new Item { id = "weather", text = "☂ 22°" },
+                new Item { id = "net", glyph = "\uE8AB", text = "↓57K ↑23K" },
+                new Item { id = "chat", glyph = "\uE8BD", text = "" },
+            };
+            foreach (var it in items) it.template ??= WidthTemplate(it);
+            Layout(items, maxDip, 40);
+            var sb = new System.Text.StringBuilder($"max={maxDip}: ");
+            double total = 0;
+            foreach (FrameworkElement el in _row.Children)
+            {
+                el.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+                total += el.DesiredSize.Width;
+                string text = ((el as Border)?.Child as StackPanel)?.Children.OfType<TextBlock>().LastOrDefault()?.Text ?? "";
+                sb.Append($"[{(text.Length > 8 ? text.Substring(0, 8) + "…" : text)} {el.DesiredSize.Width:0}] ");
+            }
+            sb.Append($"total={total:0}");
+            _lastSig = "";
+            return sb.ToString();
+        }
+
+        private FrameworkElement MakeElement(Item it, double? maxWidth, out TextBlock textBlock)
+        {
+            textBlock = null;
             var sp = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
             if (it.glyph != null)
                 sp.Children.Add(new TextBlock { Text = it.glyph, FontFamily = DarkUi.Icons, FontSize = 13, Foreground = it.glyphColor ?? _dim, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, string.IsNullOrEmpty(it.text) ? 0 : 6, 0) });
@@ -452,11 +510,12 @@ namespace IslandBar
                     Text = it.text, FontSize = 12.5, Foreground = _fg, VerticalAlignment = VerticalAlignment.Center,
                     TextTrimming = TextTrimming.CharacterEllipsis, FontWeight = _w.Settings.IslandFontWeight >= 1 ? FontWeights.Medium : FontWeights.Normal
                 };
-                if (maxWidth.HasValue) tb.MaxWidth = Math.Max(40, maxWidth.Value - 30);
+                textBlock = tb;
+                if (maxWidth.HasValue) tb.MaxWidth = Math.Max(20, maxWidth.Value);
                 var samples = new List<string>();
                 if (it.alts != null && it.alts.Count > 1) samples.AddRange(it.alts.Select(a => System.Text.RegularExpressions.Regex.Replace(a, @"\d+", m => new string('8', Math.Max(2, m.Length)))));
                 if (!string.IsNullOrEmpty(it.template)) samples.Add(it.template);
-                if (samples.Count > 0 && !maxWidth.HasValue)
+                if (samples.Count > 0)
                 {
                     // 寬度固定成最寬的情況（輪播的每一項、數字變大時）
                     double widest = 0;
@@ -466,7 +525,7 @@ namespace IslandBar
                         probe.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
                         widest = Math.Max(widest, probe.DesiredSize.Width);
                     }
-                    tb.Width = Math.Ceiling(widest) + 1;
+                    tb.Width = Math.Min(Math.Ceiling(widest) + 1, maxWidth ?? double.PositiveInfinity);
                 }
                 sp.Children.Add(tb);
             }

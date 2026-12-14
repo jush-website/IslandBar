@@ -185,6 +185,8 @@ namespace IslandBar
         public string TaskbarTextColor { get; set; } = "";
         /// <summary>工作列上的 AI 額度：rotate（輪播）/ all（每家一個數字全部列出）/ top（只顯示用最多的）</summary>
         public string TaskbarQuotaMode { get; set; } = "rotate";
+        /// <summary>工作列每一項的最寬（DIP）：0＝不限；沒寫的用預設（正在播放 180、下一個行程 160）</summary>
+        public Dictionary<string, int> TaskbarItemWidths { get; set; } = new Dictionary<string, int>();
         public bool RecordSystemAudio { get; set; } = true;
         public bool RecordCursor { get; set; } = true;
         public int RecordFps { get; set; } = 30;

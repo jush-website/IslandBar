@@ -480,7 +480,7 @@ namespace IslandBar
 
             var maxW = Labeled("最長", Slider(160, 1200, Math.Clamp(S.TaskbarMaxWidth, 160, 1200), v => { S.TaskbarMaxWidth = (int)Math.Round(v / 10) * 10; Changed(); }, v => $"{Math.Round(v / 10) * 10:0} px"));
             maxW.Visibility = S.TaskbarAutoWidth ? Visibility.Collapsed : Visibility.Visible;
-            tb.Children.Add(Check("寬度自動：空白多長就顯示多少（放不下的從清單後面省略，歌名會縮短）", S.TaskbarAutoWidth, v => { S.TaskbarAutoWidth = v; maxW.Visibility = v ? Visibility.Collapsed : Visibility.Visible; Changed(); }));
+            tb.Children.Add(Check("寬度自動：空白多長就顯示多少（每一項先拿最少需要的寬度，剩下的再分給歌名、行程這種會變長的）", S.TaskbarAutoWidth, v => { S.TaskbarAutoWidth = v; maxW.Visibility = v ? Visibility.Collapsed : Visibility.Visible; Changed(); }));
             tb.Children.Add(maxW);
 
             tb.Children.Add(Heading("顯示什麼（上面的優先）", 14));
@@ -516,6 +516,22 @@ namespace IslandBar
                     });
                     row.Children.Add(cb);
                     list.Children.Add(row);
+                    // 文字會變長的項目（歌名、行程、輪播的額度）可以設最寬
+                    if (on && id is "media" or "next" or "quota" && !(id == "quota" && S.TaskbarQuotaMode == "all"))
+                    {
+                        string wid = id;
+                        int cur = S.TaskbarItemWidths != null && S.TaskbarItemWidths.TryGetValue(id, out int cw) ? cw : TaskbarStrip.DefaultItemWidth(id);
+                        var seg = Segmented(new[] { ("窄", 120), ("中", 180), ("寬", 280), ("不限", 0) }, (int?)NearestWidth(cur), v =>
+                        {
+                            var d = new Dictionary<string, int>(S.TaskbarItemWidths ?? new Dictionary<string, int>()) { [wid] = v };
+                            S.TaskbarItemWidths = d;
+                            Changed();
+                        });
+                        var wrow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(26, 0, 0, 6) };
+                        wrow.Children.Add(new TextBlock { Text = "最寬", FontSize = 11.5, Foreground = Dim, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 2, 8, 0) });
+                        wrow.Children.Add(seg);
+                        list.Children.Add(wrow);
+                    }
                 }
             }
             void Move(string id, int dir)
@@ -548,6 +564,8 @@ namespace IslandBar
             Vis();
             p.Children.Add(tb);
         }
+
+        private static int NearestWidth(int w) => w <= 0 ? 0 : new[] { 120, 180, 280 }.OrderBy(x => Math.Abs(x - w)).First();
 
         /// <summary>不擋路：展開方式、停多久才展開、點擊穿透、視窗放到最大時、點旁邊收起</summary>
         private void BuildUnobtrusive(StackPanel p)
