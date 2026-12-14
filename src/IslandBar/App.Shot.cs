@@ -768,7 +768,7 @@ namespace IslandBar
                     var psi = new System.Diagnostics.ProcessStartInfo("powershell",
                         "-NoProfile -Command \"Add-Type -A System.Windows.Forms; $f=New-Object Windows.Forms.Form; $f.Text='fs-video'; $f.FormBorderStyle='None'; $f.WindowState='Maximized'; $f.BackColor='Black'; $f.ShowDialog()\"")
                     { CreateNoWindow = true, UseShellExecute = false };
-                    using var proc = System.Diagnostics.Process.Start(psi);
+                    using var fsProc = System.Diagnostics.Process.Start(psi);
                     await Task.Delay(5000);
                     ft.AppendLine($"external fullscreen: {_window.DebugFullscreenCheck()}");
                     await Task.Delay(2600);
@@ -778,7 +778,7 @@ namespace IslandBar
                     await Task.Delay(2800);
                     ft.AppendLine($"  focus moved: {_window.DebugFullscreenCheck()} hidden={_window.DebugFullscreenHidden} (expect True)");
                     small.Close();
-                    try { proc.Kill(true); } catch { }
+                    try { fsProc.Kill(true); } catch { }
                     await Task.Delay(3000);
                     ft.AppendLine($"  after close: {_window.DebugFullscreenCheck()} hidden={_window.DebugFullscreenHidden} (expect False)");
                 }
