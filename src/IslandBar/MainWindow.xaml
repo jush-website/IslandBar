@@ -708,6 +708,7 @@
                         <StackPanel x:Name="SysSwitch" Orientation="Horizontal" Margin="0,6,0,0" Visibility="Collapsed">
                             <RadioButton x:Name="SysViewRes" GroupName="SysView" Style="{StaticResource SubTab}" Content="資源" IsChecked="True" Checked="SysView_Checked" />
                             <RadioButton x:Name="SysViewQuota" GroupName="SysView" Style="{StaticResource SubTab}" Content="AI 額度" Checked="SysView_Checked" />
+                            <RadioButton x:Name="SysViewPair" GroupName="SysView" Style="{StaticResource SubTab}" Content="PAIR" Checked="SysView_Checked" />
                             <RadioButton x:Name="SysViewEnergy" GroupName="SysView" Style="{StaticResource SubTab}" Content="耗電" Checked="SysView_Checked" />
                         </StackPanel>
                     <UniformGrid x:Name="PageStats" Grid.Row="1" Columns="3" Rows="2" Margin="-4,6,-4,-4">

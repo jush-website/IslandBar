@@ -1811,8 +1811,8 @@ namespace IslandBar
             if (scroller != null) Dispatcher.BeginInvoke(new Action(() => scroller.ScrollToVerticalOffset(offset)), DispatcherPriority.Loaded);
             var hidden = new HashSet<string>(_settings.HiddenItems ?? new List<string>());
             // 系統資源在「資源」方塊裡、左邊有 AI 額度欄時也不重複：這裡只放 PAIR 和（沒有左欄時的）AI 額度
-            var items = _quotaSideOn ? new List<QuotaItem>() : _allItems.Where(i => !hidden.Contains(i.Label) && i.Group != "sys").ToList();
-            bool showPair = _settings.PairMonitor;
+            var items = _quotaSideOn || _quotaPageShowsPair ? new List<QuotaItem>() : _allItems.Where(i => !hidden.Contains(i.Label) && i.Group != "sys").ToList();
+            bool showPair = _settings.PairMonitor && _quotaPageShowsPair;
             QuotaEmpty.Visibility = items.Count == 0 && !showPair ? Visibility.Visible : Visibility.Collapsed;
             if (items.Count == 0 && !showPair) return;
 

@@ -55,7 +55,10 @@ namespace IslandBar
             if (first != null) first.IsChecked = true;
         }
 
-        private bool IsQuotaViewShown => TabStats.IsChecked == true && SysViewQuota.IsChecked == true;
+        private bool IsQuotaViewShown => TabStats.IsChecked == true && (SysViewQuota.IsChecked == true || SysViewPair.IsChecked == true);
+
+        /// <summary>額度頁現在放的是 PAIR（另一個是 AI 額度）</summary>
+        private bool _quotaPageShowsPair;
 
         private void SysView_Checked(object sender, RoutedEventArgs e) => UpdateSysView();
 
@@ -68,14 +71,18 @@ namespace IslandBar
             var hidden = new HashSet<string>(_settings.HiddenItems ?? new List<string>());
             bool quotaItems = !_quotaSideOn && _allItems.Any(i => i.Group != "sys" && !hidden.Contains(i.Label));
             bool pair = _settings.PairMonitor;
-            bool hasQuota = quotaItems || pair;
             bool hasEnergy = _settings.ShowEnergy;
-            SysViewQuota.Content = quotaItems && pair ? "AI 額度與 PAIR" : pair ? "PAIR" : "AI 額度";
-            SysViewQuota.Visibility = hasQuota ? Visibility.Visible : Visibility.Collapsed;
+            // AI 額度和 PAIR 分開兩個小分頁（以前合在一起，PAIR 機器一多 AI 額度就被擠到下面看不到）
+            SysViewQuota.Content = "AI 額度";
+            SysViewQuota.Visibility = quotaItems ? Visibility.Visible : Visibility.Collapsed;
+            SysViewPair.Visibility = pair ? Visibility.Visible : Visibility.Collapsed;
             SysViewEnergy.Visibility = hasEnergy ? Visibility.Visible : Visibility.Collapsed;
-            SysSwitch.Visibility = hasQuota || hasEnergy ? Visibility.Visible : Visibility.Collapsed;
-            if ((!hasQuota && SysViewQuota.IsChecked == true) || (!hasEnergy && SysViewEnergy.IsChecked == true)) SysViewRes.IsChecked = true;
-            bool quota = hasQuota && SysViewQuota.IsChecked == true;
+            SysSwitch.Visibility = quotaItems || pair || hasEnergy ? Visibility.Visible : Visibility.Collapsed;
+            if ((!quotaItems && SysViewQuota.IsChecked == true) || (!pair && SysViewPair.IsChecked == true) || (!hasEnergy && SysViewEnergy.IsChecked == true)) SysViewRes.IsChecked = true;
+            bool quotaView = quotaItems && SysViewQuota.IsChecked == true;
+            bool pairView = pair && SysViewPair.IsChecked == true;
+            bool quota = quotaView || pairView;
+            _quotaPageShowsPair = pairView;
             bool energy = hasEnergy && SysViewEnergy.IsChecked == true;
             PageStats.Visibility = quota || energy ? Visibility.Collapsed : Visibility.Visible;
             PageQuota.Visibility = quota ? Visibility.Visible : Visibility.Collapsed;
