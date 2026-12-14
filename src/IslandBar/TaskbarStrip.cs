@@ -55,6 +55,8 @@ namespace IslandBar
         public sealed class Region
         {
             public int Left, Right, Top, Bottom;
+            /// <summary>工作列所在螢幕「現在」的縮放（1.0＝100%）；遠端桌面換解析度後可能跟程式啟動時不一樣</summary>
+            public double Scale = 1;
             public string Why = "";
             public int Width => Right - Left;
             public int Height => Bottom - Top;
@@ -80,6 +82,7 @@ namespace IslandBar
             Content = _row;
             ReadTaskbarTheme();
             SystemEvents.UserPreferenceChanged += OnUserPrefChanged;
+            SystemEvents.DisplaySettingsChanged += OnDisplayChanged;
             SourceInitialized += (s, e) =>
             {
                 _hwnd = new WindowInteropHelper(this).Handle;
@@ -88,7 +91,7 @@ namespace IslandBar
             };
             _tick.Tick += (s, e) => Tick();
             Loaded += (s, e) => { _tick.Start(); _layoutCountdown = 0; Tick(); };
-            Closed += (s, e) => { _tick.Stop(); SystemEvents.UserPreferenceChanged -= OnUserPrefChanged; };
+            Closed += (s, e) => { _tick.Stop(); SystemEvents.UserPreferenceChanged -= OnUserPrefChanged; SystemEvents.DisplaySettingsChanged -= OnDisplayChanged; };
             MouseRightButtonUp += (s, e) => { e.Handled = true; ((App)Application.Current).OpenSettings("appearance", "工作列"); };
         }
 
@@ -100,6 +103,23 @@ namespace IslandBar
             _layoutCountdown = 0;
             Tick();
         }
+
+        /// <summary>解析度、縮放、遠端桌面連線改變：馬上重新量（工作列位置會變），量完前先藏起來免得停在舊位置</summary>
+        private void OnDisplayChanged(object sender, EventArgs e) =>
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                Log.Write("TaskbarStrip: 螢幕設定改變，重新量工作列");
+                _logPlacement = 3;
+                _region = null;
+                _lastSig = "";
+                if (IsVisible) Hide();
+                _layoutCountdown = 0;
+                // 工作列自己也要一點時間搬家，晚一點再量一次
+                var t = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1.5) };
+                t.Tick += (s2, e2) => { t.Stop(); _layoutCountdown = 0; Tick(); };
+                t.Start();
+                Tick();
+            }));
 
         private void OnUserPrefChanged(object sender, UserPreferenceChangedEventArgs e) =>
             Dispatcher.BeginInvoke(new Action(() => { ReadTaskbarTheme(); _layoutCountdown = 0; Rebuild(); }));
@@ -156,6 +176,7 @@ namespace IslandBar
         }
 
         private string _lastSig = "";
+        private int _logPlacement = 1;   // 接下來幾次放好位置時寫進記錄（換解析度後查問題用）
 
         private void Rebuild()
         {
@@ -167,7 +188,8 @@ namespace IslandBar
                 DebugState = "hidden: " + (r == null ? "沒有空間或找不到工作列" : _w.DebugFullscreenHidden ? "全螢幕" : "工作列自動隱藏中");
                 return;
             }
-            double scale = DpiScale();
+            // 用工作列螢幕現在的縮放，不用程式啟動時的（遠端桌面換解析度／縮放後兩個會不一樣，位置就會跑掉）
+            double scale = r.Scale > 0 ? r.Scale : DpiScale();
             int maxPx = r.Width;
             if (!_w.Settings.TaskbarAutoWidth) maxPx = Math.Min(maxPx, (int)(Math.Clamp(_w.Settings.TaskbarMaxWidth, 120, 1600) * scale));
             double maxDip = maxPx / scale;
@@ -194,7 +216,14 @@ namespace IslandBar
             Height = r.Height / scale;
             if (!IsVisible) Show();
             if (_hwnd != IntPtr.Zero)
-                NativeMethods.SetWindowPos(_hwnd, NativeMethods.HWND_TOPMOST, x, r.Top, wPx, r.Height, NativeMethods.SWP_NOACTIVATE);
+            {
+                // 量的時候用實體像素，放的時候也要用實體像素（切到 per-monitor 模式再呼叫）
+                IntPtr old = IntPtr.Zero;
+                try { old = NativeMethods.SetThreadDpiAwarenessContext((IntPtr)(-4)); } catch { }
+                try { NativeMethods.SetWindowPos(_hwnd, NativeMethods.HWND_TOPMOST, x, r.Top, wPx, r.Height, NativeMethods.SWP_NOACTIVATE); }
+                finally { if (old != IntPtr.Zero) try { NativeMethods.SetThreadDpiAwarenessContext(old); } catch { } }
+            }
+            if (_logPlacement > 0 && r.Scale > 0) { _logPlacement--; Log.Write($"TaskbarStrip: x={x} y={r.Top} w={wPx} h={r.Height} {r.Why}"); }
             DebugState = $"shown x={x} y={r.Top} w={wPx} h={r.Height} region={r.Left}-{r.Right} items={_row.Children.Count}/{items.Count}[{string.Join(",", items.Select(i => i.id))}] want=[{string.Join(",", _w.Settings.TaskbarItems ?? new List<string>())}] {r.Why}";
         }
 
@@ -556,6 +585,7 @@ namespace IslandBar
         // ================================================================
 
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern IntPtr FindWindow(string cls, string name);
+        [DllImport("shcore.dll")] private static extern int GetDpiForMonitor(IntPtr hmon, int type, out uint dpiX, out uint dpiY);
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string cls, string name);
 
         private static bool TaskbarHidden()
@@ -617,7 +647,14 @@ namespace IslandBar
                 }
 
                 int pad = Math.Max(6, barH / 8);
-                var reg = new Region { Top = bar.Top, Bottom = bar.Bottom };
+                double scale = 1;
+                try
+                {
+                    var mon = NativeMethods.MonitorFromWindow(tb, NativeMethods.MONITOR_DEFAULTTOPRIMARY);
+                    if (GetDpiForMonitor(mon, 0, out uint dx, out _) == 0 && dx > 0) scale = dx / 96.0;
+                }
+                catch { }
+                var reg = new Region { Top = bar.Top, Bottom = bar.Bottom, Scale = scale };
                 int leftSpaceL = widgetsRight + pad, leftSpaceR = iconsLeft - pad;
                 int rightSpaceL = iconsRight + pad, rightSpaceR = trayLeft - pad;
                 bool leftOk = leftSpaceR - leftSpaceL >= 80, rightOk = rightSpaceR - rightSpaceL >= 80;
@@ -639,7 +676,7 @@ namespace IslandBar
                     else { reg.Left = Math.Max(rightSpaceL, Math.Min(x, rightSpaceR - 80)); reg.Right = rightSpaceR; }
                 }
                 else { reg.Left = leftSpaceL; reg.Right = leftSpaceR; }
-                reg.Why = $"{how} bar={bar.Left}-{bar.Right} icons={iconsLeft}-{iconsRight} tray={trayLeft} widgets={widgetsRight}";
+                reg.Why = $"{how} dpi={scale * 96:0} bar={bar.Left}-{bar.Right} icons={iconsLeft}-{iconsRight} tray={trayLeft} widgets={widgetsRight}";
                 return reg.Width >= 60 ? reg : null;
             }
             finally { if (old != IntPtr.Zero) try { NativeMethods.SetThreadDpiAwarenessContext(old); } catch { } }
