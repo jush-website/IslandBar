@@ -762,6 +762,27 @@ namespace IslandBar
                     }
                 }
                 catch (Exception ex) { ft.AppendLine("錯誤：" + ex); }
+                // 別的程式全螢幕（像看影片），然後焦點跑到別的視窗：要繼續藏著
+                try
+                {
+                    var psi = new System.Diagnostics.ProcessStartInfo("powershell",
+                        "-NoProfile -Command \"Add-Type -A System.Windows.Forms; $f=New-Object Windows.Forms.Form; $f.Text='fs-video'; $f.FormBorderStyle='None'; $f.WindowState='Maximized'; $f.BackColor='Black'; $f.ShowDialog()\"")
+                    { CreateNoWindow = true, UseShellExecute = false };
+                    using var proc = System.Diagnostics.Process.Start(psi);
+                    await Task.Delay(5000);
+                    ft.AppendLine($"external fullscreen: {_window.DebugFullscreenCheck()}");
+                    await Task.Delay(2600);
+                    ft.AppendLine($"  hidden: {_window.DebugFullscreenHidden}");
+                    var small = new Window { Width = 300, Height = 200, Left = 50, Top = 50, Title = "focus-elsewhere", ShowInTaskbar = false };
+                    small.Show(); small.Activate();
+                    await Task.Delay(2800);
+                    ft.AppendLine($"  focus moved: {_window.DebugFullscreenCheck()} hidden={_window.DebugFullscreenHidden} (expect True)");
+                    small.Close();
+                    try { proc.Kill(true); } catch { }
+                    await Task.Delay(3000);
+                    ft.AppendLine($"  after close: {_window.DebugFullscreenCheck()} hidden={_window.DebugFullscreenHidden} (expect False)");
+                }
+                catch (Exception ex) { ft.AppendLine("external 錯誤：" + ex.Message); }
                 File.WriteAllText(Path.Combine(dir, "fullscreen-test.txt"), ft.ToString());
                 try { Directory.Delete(Path.Combine(dir, "phone-recv"), true); File.Delete(Path.Combine(dir, "電腦給手機.txt")); } catch { }
                 _settings.PhoneShareFolder = "";
