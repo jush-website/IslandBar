@@ -1208,7 +1208,8 @@ namespace IslandBar
         {
             "Windows.UI.Core.CoreWindow", "XamlExplorerHostIslandWindow", "MultitaskingViewFrame", "TaskSwitcherWnd", "ForegroundStaging",
             "LockScreenBackstopFrame", "Shell_LightDismissOverlay", "NotifyIconOverflowWindow", "TopLevelWindowForOverflowXamlIsland",
-            "Shell_InputSwitchTopLevelWindow", "SnipOverlayRootWindow", "Microsoft.UI.Content.PopupWindowSiteBridge", "#32768", "tooltips_class32"
+            "Shell_InputSwitchTopLevelWindow", "SnipOverlayRootWindow", "Microsoft.UI.Content.PopupWindowSiteBridge", "#32768", "tooltips_class32",
+            "Shell_SystemDialog"
         };
 
         /// <summary>
@@ -1234,15 +1235,16 @@ namespace IslandBar
             {
                 IntPtr fg = NativeMethods.GetForegroundWindow();
                 if (fg == IntPtr.Zero) { why = "沒有前景視窗"; return null; }
-                if (fg == _hwnd) { why = "動態島"; return null; }
+                if (fg == _hwnd) return UnderneathCheck("動態島在前景", out why);
 
                 string cls = NativeMethods.GetClassName(fg) ?? "";
                 why = cls;
                 if (cls == "Progman" || cls == "WorkerW" || cls == "Shell_TrayWnd" || cls == "Shell_SecondaryTrayWnd") return false;
-                if (ShellOverlayClasses.Contains(cls)) return null;
-                // IslandBar 自己的其他視窗（設定、對話小窗、新增提醒…）
+                // 系統畫面（開始功能表、Alt+Tab、系統對話框…）、IslandBar 自己的視窗：
+                // 看底下（動態島那個螢幕最上面的程式）是不是全螢幕，狀態不會因為按一下 Win 鍵就跳
+                if (ShellOverlayClasses.Contains(cls)) return UnderneathCheck(cls, out why);
                 NativeMethods.GetWindowThreadProcessId(fg, out uint pid);
-                if (pid == (uint)Environment.ProcessId) return null;
+                if (pid == (uint)Environment.ProcessId) return UnderneathCheck("IslandBar 的視窗", out why);
                 why = cls + " / " + FsProcessName(pid);
 
                 // 先看前景視窗在哪個螢幕：不是動態島的螢幕就不用藏
@@ -1289,6 +1291,17 @@ namespace IslandBar
                 why = ex.Message;
                 return null;
             }
+        }
+
+        /// <summary>前景是系統畫面或自己的視窗時：看動態島那個螢幕最上面的程式視窗；找不到就維持原狀（null）</summary>
+        private bool? UnderneathCheck(string fgDesc, out string why)
+        {
+            var mon = IslandMonitorHandle();
+            var top = TopAppWindowOn(mon, out string topWhy);
+            if (top == IntPtr.Zero) { why = fgDesc + "（底下沒有程式視窗）"; return null; }
+            bool c = CoversMonitor(top, mon, out string cw);
+            why = $"{fgDesc}（底下是 {topWhy}{cw}）";
+            return c;
         }
 
         [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern IntPtr GetTopWindow(IntPtr hWnd);
