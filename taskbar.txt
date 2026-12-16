@@ -1,0 +1,11 @@
+left: strip=shown x=6 y=720 w=231 h=48 region=6-237 items=3/8[next,quota,weather,chat,calendar,clip,quick,settings] want=[timer,media,next,quota,weather,chat,calendar,clip,quick,settings] uia dpi=96 bar=0-1024 icons=243-732 tray=790 widgets=0 islandVisible=Visible
+right: strip=shown x=6 y=720 w=231 h=48 region=6-237 items=3/8[next,quota,weather,chat,calendar,clip,quick,settings] want=[timer,media,next,quota,weather,chat,calendar,clip,quick,settings] uia（系統匣旁沒空間，改放左邊） dpi=96 bar=0-1024 icons=243-732 tray=790 widgets=0 islandVisible=Visible
+layout max=200: [埃及人為何要給牛… 99] [08:00 瑋(… 97] total=196
+layout max=300: [埃及人為何要給牛… 102] [08:00 瑋(… 97] [Claude 週… 97] total=296
+layout max=420: [埃及人為何要給牛… 102] [08:00 瑋(… 97] [Claude 週… 97] [☂ 22° 58] [↑ 23K
+↓ … 62] total=416
+layout max=800: [埃及人為何要給牛… 180] [08:00 瑋(… 104] [Claude 週… 146] [☂ 22° 58] [↑ 23K
+↓ … 62] [ 31] total=581
+expand from taskbar: islandVisible=Visible
+collapsed: islandVisible=Hidden
+wheel from taskbar: islandVisible=Visible

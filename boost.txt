@@ -1,0 +1,2 @@
+加速完成：記憶體 21%→17%，清掉 288 MB
+trimmed=137 temp=41/302308612 dumps=0/0 dns=True

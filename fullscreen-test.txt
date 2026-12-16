@@ -1,0 +1,10 @@
+borderless-cover: False Shell_SystemDialog（底下是 CASCADIA_HOSTING_WINDOW_CLASS / WindowsTerminal，1030×628）
+  hidden after 2.6s: False
+  after close: False Shell_SystemDialog（底下是 CASCADIA_HOSTING_WINDOW_CLASS / WindowsTerminal，1030×628） hidden=False
+maximized-nocaption: False Shell_SystemDialog（底下是 CASCADIA_HOSTING_WINDOW_CLASS / WindowsTerminal，1030×628）
+  hidden after 2.6s: False
+  after close: False Shell_SystemDialog（底下是 CASCADIA_HOSTING_WINDOW_CLASS / WindowsTerminal，1030×628） hidden=False
+external fullscreen: True Shell_SystemDialog（底下是 WindowsForms10.Window.8.app.0.397ec7e_r8_ad1 / powershell，1024×768）
+  hidden: True
+  focus moved: True Shell_SystemDialog（底下是 WindowsForms10.Window.8.app.0.397ec7e_r8_ad1 / powershell，1024×768） hidden=True (expect True)
+  after close: False Shell_SystemDialog（底下是 CASCADIA_HOSTING_WINDOW_CLASS / WindowsTerminal，1030×628） hidden=False (expect False)
