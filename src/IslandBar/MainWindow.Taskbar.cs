@@ -19,6 +19,7 @@ namespace IslandBar
         public MediaInfo CurrentMedia => _currentMedia;
         public string TimerText => _timerRunning ? Countdown(_timerEnd - DateTime.Now) : null;
         public void MediaPlayPause() => _ = _media.TogglePlayPauseAsync();
+        public void MediaNext() => _ = _media.NextAsync();
         public TaskbarStrip TaskbarStripWindow => _strip;
 
         /// <summary>依設定開關工作列上的那一條</summary>
@@ -28,6 +29,15 @@ namespace IslandBar
             {
                 if (TaskbarWanted)
                 {
+                    // 第一次用到新版：把動態島上排分頁的捷徑（日曆、剪貼簿、快速設定、設定）加到工作列清單後面
+                    if (!_settings.TaskbarNavAdded)
+                    {
+                        var l = new System.Collections.Generic.List<string>(_settings.TaskbarItems ?? new System.Collections.Generic.List<string>());
+                        foreach (var id in new[] { "calendar", "clip", "quick", "settings" }) if (!l.Contains(id)) l.Add(id);
+                        _settings.TaskbarItems = l;
+                        _settings.TaskbarNavAdded = true;
+                        try { _settings.Save(); } catch { }
+                    }
                     if (_strip == null)
                     {
                         _strip = new TaskbarStrip(this);
@@ -91,6 +101,43 @@ namespace IslandBar
             Island.VerticalAlignment = VerticalAlignment.Bottom;
             Island.Margin = new Thickness(0);
             Island.BorderThickness = new Thickness(0);
+        }
+
+        // ---- 拖檔案到工作列那一條：在工作列上方打開轉換輪盤 ----
+        private bool _wheelReachedIsland;
+        private System.Windows.Threading.DispatcherTimer _taskbarDragTimer;
+
+        /// <summary>
+        /// 檔案拖到工作列上：在那一條上方打開輪盤，繼續往上拖到想要的格子放開；
+        /// 直接在工作列上放開也可以，輪盤會留著讓你用點的選。
+        /// </summary>
+        public void OpenWheelFromTaskbar(string[] files, bool clickMode)
+        {
+            if (files == null || files.Length == 0 || _converting) return;
+            if (_userHidden) { _userHidden = false; UpdateVisibility(); }
+            _taskbarAnchorPx = null;
+            if (TaskbarOnly) PositionWindow();
+            if (_mode == IslandMode.Wheel && _wheelClickMode == clickMode) return;
+            if (_mode == IslandMode.Wheel) CloseWheel();
+            _wheelReachedIsland = false;
+            OpenWheel(files, clickMode);
+        }
+
+        /// <summary>拖曳離開工作列那一條：一陣子沒拖進輪盤就收掉（往上移到輪盤要一點時間，所以比平常久）</summary>
+        public void TaskbarDragLeft()
+        {
+            if (_mode != IslandMode.Wheel || _wheelClickMode) return;
+            if (_taskbarDragTimer == null)
+            {
+                _taskbarDragTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(1500) };
+                _taskbarDragTimer.Tick += (s, e) =>
+                {
+                    _taskbarDragTimer.Stop();
+                    if (_mode == IslandMode.Wheel && !_wheelClickMode && !_wheelReachedIsland) CloseWheel();
+                };
+            }
+            _taskbarDragTimer.Stop();
+            _taskbarDragTimer.Start();
         }
 
         /// <summary>點工作列上的項目：從工作列往上展開動態島，直接到相關的分頁</summary>

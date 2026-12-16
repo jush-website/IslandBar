@@ -319,6 +319,7 @@ namespace IslandBar
         private void Island_DragOver(object sender, DragEventArgs e)
         {
             WheelLeaveTimer.Stop();
+            _wheelReachedIsland = true;
             if (_mode != IslandMode.Wheel)
             {
                 Island_DragEnter(sender, e);

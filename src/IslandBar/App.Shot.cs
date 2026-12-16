@@ -274,6 +274,21 @@ namespace IslandBar
                     _window.DebugCompact();
                     await Task.Delay(600);
                     log.AppendLine($"collapsed: islandVisible={_window.IslandVisual.Visibility}");
+                    // 檔案拖到工作列：輪盤在工作列上方
+                    {
+                        string tmp = Path.Combine(Path.GetTempPath(), "wheel-test.txt");
+                        File.WriteAllText(tmp, "test");
+                        _window.OpenWheelFromTaskbar(new[] { tmp }, true);
+                        await Task.Delay(1200);
+                        log.AppendLine($"wheel from taskbar: islandVisible={_window.IslandVisual.Visibility}");
+                        var sb3 = System.Windows.Forms.Screen.PrimaryScreen.Bounds;
+                        int hh3 = Math.Min(560, sb3.Height);
+                        using var bmp3 = new System.Drawing.Bitmap(sb3.Width, hh3);
+                        using (var gfx = System.Drawing.Graphics.FromImage(bmp3)) gfx.CopyFromScreen(sb3.Left, sb3.Bottom - hh3, 0, 0, new System.Drawing.Size(sb3.Width, hh3));
+                        bmp3.Save(Path.Combine(dir, "taskbar-wheel-screen.png"), System.Drawing.Imaging.ImageFormat.Png);
+                        _window.DebugCompact();
+                        await Task.Delay(600);
+                    }
                     File.WriteAllText(Path.Combine(dir, "taskbar.txt"), log.ToString());
                 }
                 catch (Exception ex) { File.WriteAllText(Path.Combine(dir, "taskbar.txt"), "ERROR " + ex); }

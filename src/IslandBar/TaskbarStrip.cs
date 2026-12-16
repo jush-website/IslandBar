@@ -39,6 +39,12 @@ namespace IslandBar
             ("battery", "裝置電量", ""),
             ("energy", "耗電", ""),
             ("chat", "對話按鈕", ""),
+            ("calendar", "日曆（圖示）", ""),
+            ("music", "音樂（圖示）", ""),
+            ("clip", "剪貼簿（圖示）", ""),
+            ("shelf", "檔案暫存架（圖示）", ""),
+            ("quick", "快速設定（圖示）", ""),
+            ("settings", "設定（圖示）", ""),
         };
 
         private readonly MainWindow _w;
@@ -93,6 +99,24 @@ namespace IslandBar
             Loaded += (s, e) => { _tick.Start(); _layoutCountdown = 0; Tick(); };
             Closed += (s, e) => { _tick.Stop(); SystemEvents.UserPreferenceChanged -= OnUserPrefChanged; SystemEvents.DisplaySettingsChanged -= OnDisplayChanged; };
             MouseRightButtonUp += (s, e) => { e.Handled = true; ((App)Application.Current).OpenSettings("appearance", "工作列"); };
+            // 把檔案拖到工作列這一條：在上方打開轉換輪盤（跟拖到動態島一樣）
+            AllowDrop = true;
+            DragEnter += (s, e) =>
+            {
+                var files = e.Data.GetDataPresent(DataFormats.FileDrop) ? e.Data.GetData(DataFormats.FileDrop) as string[] : null;
+                e.Effects = files != null && files.Length > 0 ? DragDropEffects.Copy : DragDropEffects.None;
+                e.Handled = true;
+                if (files != null && files.Length > 0) _w.OpenWheelFromTaskbar(files, clickMode: false);
+            };
+            DragOver += (s, e) => { e.Effects = e.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Copy : DragDropEffects.None; e.Handled = true; };
+            DragLeave += (s, e) => { e.Handled = true; _w.TaskbarDragLeft(); };
+            Drop += (s, e) =>
+            {
+                e.Handled = true;
+                var files = e.Data.GetDataPresent(DataFormats.FileDrop) ? e.Data.GetData(DataFormats.FileDrop) as string[] : null;
+                // 直接放在工作列上：輪盤改成用點的選
+                if (files != null && files.Length > 0) _w.OpenWheelFromTaskbar(files, clickMode: true);
+            };
         }
 
         /// <summary>設定改了：重新讀顏色、重新量位置、重畫</summary>
@@ -244,6 +268,10 @@ namespace IslandBar
             public bool shrinkable;   // 放不下時可以縮短（歌名、行程名稱）
             public List<string> alts;  // 輪播的所有文字：寬度固定成最長的那個，換的時候旁邊的不會跳來跳去
             public Item fallback;      // 放不下時改用這個（「全部」放不下 → 輪播）
+            public Action glyphClick;  // 點圖示做的事（歌：播放／暫停）
+            public string extraGlyph;  // 後面多一個小按鈕（歌：下一首）
+            public Action extraClick;
+            public bool stacked;       // 上下兩行（網速、CPU：比較窄）
             public string template;    // 量寬度用的樣板：數字一直變（網速、CPU…）時寬度固定，旁邊的不會跳
         }
 
@@ -283,7 +311,8 @@ namespace IslandBar
                     return new Item
                     {
                         id = id, glyph = m.IsPlaying ? "" : "", text = t, shrinkable = true, glyphColor = accent,
-                        tip = $"{m.Title}\n{m.Artist}\n點一下：播放／暫停；右鍵：設定", click = () => _w.MediaPlayPause()
+                        tip = $"{m.Title}\n{m.Artist}\n點圖示：播放／暫停；點歌名：打開音樂；⏭：下一首", tab = "media",
+                        glyphClick = () => _w.MediaPlayPause(), extraGlyph = "", extraClick = () => _w.MediaNext()
                     };
                 }
                 case "next":
@@ -308,12 +337,16 @@ namespace IslandBar
                 {
                     var st = _w.Stats;
                     if (st == null) return null;
+                    if (_w.Settings.TaskbarStacked)
+                        return new Item { id = id, glyph = "", text = $"CPU {st.CpuPercent:0}%\nRAM {st.RamPercent:0}%", stacked = true, template = "CPU 888%", tab = "stats", tip = $"CPU {st.CpuPercent:0}%\n記憶體 {st.RamPercent:0}%（{st.RamUsedGb:0.0}/{st.RamTotalGb:0} GB）" };
                     return new Item { id = id, glyph = "", text = $"{st.CpuPercent:0}% · {st.RamPercent:0}%", tab = "stats", tip = $"CPU {st.CpuPercent:0}%\n記憶體 {st.RamPercent:0}%（{st.RamUsedGb:0.0}/{st.RamTotalGb:0} GB）" };
                 }
                 case "net":
                 {
                     var st = _w.Stats;
                     if (st == null) return null;
+                    if (_w.Settings.TaskbarStacked)
+                        return new Item { id = id, glyph = null, text = $"↑ {Speed(st.UpBytesPerSec)}\n↓ {Speed(st.DownBytesPerSec)}", stacked = true, template = "↓ 888.8M", tab = "stats", tip = $"上傳 {Speed(st.UpBytesPerSec)}/s\n下載 {Speed(st.DownBytesPerSec)}/s" };
                     return new Item { id = id, glyph = "", text = $"↓{Speed(st.DownBytesPerSec)} ↑{Speed(st.UpBytesPerSec)}", tab = "stats", tip = "網路速度" };
                 }
                 case "battery":
@@ -334,6 +367,13 @@ namespace IslandBar
                 }
                 case "chat":
                     return new Item { id = id, glyph = "", text = "", tip = "對話", click = () => ((App)Application.Current).OpenAssistant() };
+                // 動態島上排分頁的捷徑（只有圖示）：工作列模式也能到每一頁
+                case "calendar": return new Item { id = id, glyph = "", text = "", tab = "calendar", tip = "日曆與提醒" };
+                case "music": return new Item { id = id, glyph = "", text = "", tab = "media", tip = "音樂" };
+                case "clip": return new Item { id = id, glyph = "", text = "", tab = "clip", tip = "剪貼簿" };
+                case "shelf": return new Item { id = id, glyph = "", text = "", tab = "shelf", tip = "檔案暫存架（也可以把檔案拖到工作列這一條上轉格式）" };
+                case "quick": return new Item { id = id, glyph = "", text = "", tab = "quick", tip = "快速設定（音量、亮度、一鍵加速…）" };
+                case "settings": return new Item { id = id, glyph = "", text = "", tip = "IslandBar 設定", click = () => ((App)Application.Current).OpenSettings("appearance", "工作列") };
             }
             return null;
         }
@@ -507,7 +547,7 @@ namespace IslandBar
                 new Item { id = "next", glyph = "\uE787", text = "08:00 瑋(早)", shrinkable = true },
                 new Item { id = "quota", glyph = "\uE9D9", text = "Claude 週 65%", shrinkable = true, alts = new List<string> { "Claude 週 65%", "Claude 5小時 45%", "Codex 週 37%" } },
                 new Item { id = "weather", text = "☂ 22°" },
-                new Item { id = "net", glyph = "\uE8AB", text = "↓57K ↑23K" },
+                new Item { id = "net", text = "↑ 23K\n↓ 57K", stacked = true, template = "↓ 888.8M" },
                 new Item { id = "chat", glyph = "\uE8BD", text = "" },
             };
             foreach (var it in items) it.template ??= WidthTemplate(it);
@@ -531,14 +571,25 @@ namespace IslandBar
             textBlock = null;
             var sp = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
             if (it.glyph != null)
-                sp.Children.Add(new TextBlock { Text = it.glyph, FontFamily = DarkUi.Icons, FontSize = 13, Foreground = it.glyphColor ?? _dim, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, string.IsNullOrEmpty(it.text) ? 0 : 6, 0) });
+            {
+                var g = new TextBlock { Text = it.glyph, FontFamily = DarkUi.Icons, FontSize = 13, Foreground = it.glyphColor ?? _dim, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, string.IsNullOrEmpty(it.text) ? 0 : 6, 0), Background = Brushes.Transparent };
+                if (it.glyphClick != null) g.MouseLeftButtonUp += (s, e) => { e.Handled = true; it.glyphClick(); };
+                sp.Children.Add(g);
+            }
             if (!string.IsNullOrEmpty(it.text))
             {
                 var tb = new TextBlock
                 {
-                    Text = it.text, FontSize = 12.5, Foreground = _fg, VerticalAlignment = VerticalAlignment.Center,
+                    Text = it.text, FontSize = it.stacked ? 10.5 : 12.5, Foreground = _fg, VerticalAlignment = VerticalAlignment.Center,
                     TextTrimming = TextTrimming.CharacterEllipsis, FontWeight = _w.Settings.IslandFontWeight >= 1 ? FontWeights.Medium : FontWeights.Normal
                 };
+                if (it.stacked)
+                {
+                    // 上下兩行：行距縮緊，兩行剛好塞進工作列的高度
+                    tb.LineStackingStrategy = LineStackingStrategy.BlockLineHeight;
+                    tb.LineHeight = 13;
+                    tb.TextTrimming = TextTrimming.None;
+                }
                 textBlock = tb;
                 if (maxWidth.HasValue) tb.MaxWidth = Math.Max(20, maxWidth.Value);
                 var samples = new List<string>();
@@ -558,6 +609,12 @@ namespace IslandBar
                 }
                 sp.Children.Add(tb);
             }
+            if (it.extraGlyph != null)
+            {
+                var x = new TextBlock { Text = it.extraGlyph, FontFamily = DarkUi.Icons, FontSize = 11, Foreground = _dim, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 0, 0), Background = Brushes.Transparent, ToolTip = "下一首" };
+                if (it.extraClick != null) x.MouseLeftButtonUp += (s, e) => { e.Handled = true; it.extraClick(); };
+                sp.Children.Add(x);
+            }
             var b = new Border
             {
                 Child = sp, Padding = new Thickness(8, 4, 8, 4), Margin = new Thickness(1, 0, 1, 0), CornerRadius = new CornerRadius(6),
@@ -568,7 +625,7 @@ namespace IslandBar
             b.MouseLeftButtonUp += (s, e) =>
             {
                 e.Handled = true;
-                if (it.click != null) it.click();
+                if (it.click != null && it.tab == null) it.click();
                 else
                 {
                     // 對齊點的那一項（螢幕實體像素）

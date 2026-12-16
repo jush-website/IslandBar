@@ -180,7 +180,11 @@ namespace IslandBar
         public bool TaskbarAutoWidth { get; set; } = true;
         public int TaskbarMaxWidth { get; set; } = 420;
         /// <summary>工作列上顯示什麼（照順序；放不下時從後面省略）</summary>
-        public List<string> TaskbarItems { get; set; } = new List<string> { "timer", "media", "next", "quota", "weather", "chat" };
+        public List<string> TaskbarItems { get; set; } = new List<string> { "timer", "media", "next", "quota", "weather", "chat", "calendar", "clip", "quick", "settings" };
+        /// <summary>已經把上排分頁的捷徑加進工作列清單（只做一次）</summary>
+        public bool TaskbarNavAdded { get; set; }
+        /// <summary>網速、CPU 用上下兩行（比較窄）</summary>
+        public bool TaskbarStacked { get; set; } = true;
         /// <summary>工作列文字顏色：空白＝跟著 Windows 淺色／深色</summary>
         public string TaskbarTextColor { get; set; } = "";
         /// <summary>工作列上的 AI 額度：rotate（輪播）/ all（每家一個數字全部列出）/ top（只顯示用最多的）</summary>
