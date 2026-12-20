@@ -20,6 +20,7 @@ namespace IslandBar
         public string TimerText => _timerRunning ? Countdown(_timerEnd - DateTime.Now) : null;
         public void MediaPlayPause() => _ = _media.TogglePlayPauseAsync();
         public void MediaNext() => _ = _media.NextAsync();
+        public void MediaPrev() => _ = _media.PreviousAsync();
         public TaskbarStrip TaskbarStripWindow => _strip;
 
         /// <summary>依設定開關工作列上的那一條</summary>

@@ -547,11 +547,14 @@ namespace IslandBar
             BuildList();
             tb.Children.Add(list);
             tb.Children.Add(Check("網速、CPU 用上下兩行顯示（比較窄，可以放更多東西）", S.TaskbarStacked, v => { S.TaskbarStacked = v; Changed(); }));
+            tb.Children.Add(Check("正在播放：顯示專輯封面（歌名下面一行是歌手）", S.TaskbarMediaArt, v => { S.TaskbarMediaArt = v; Changed(); }));
+            tb.Children.Add(Check("正在播放：顯示播放進度條", S.TaskbarMediaProgress, v => { S.TaskbarMediaProgress = v; Changed(); }));
+            tb.Children.Add(Check("正在播放：有歌詞時第二行顯示現在唱到的那一句（要先在「音樂」打開歌詞）", S.TaskbarMediaLyric, v => { S.TaskbarMediaLyric = v; Changed(); }));
             tb.Children.Add(Labeled("AI 額度怎麼顯示", Segmented(new[] { ("輪播（每 4 秒換一個）", 0), ("全部（每家一個數字）", 1), ("只顯示用最多的", 2) },
                 S.TaskbarQuotaMode == "all" ? 1 : S.TaskbarQuotaMode == "top" ? 2 : 0,
                 v => { S.TaskbarQuotaMode = v == 1 ? "all" : v == 2 ? "top" : "rotate"; Changed(); })));
             tb.Children.Add(Note("「全部」放不下時會自動改成輪播。滑鼠移到上面可以看到每一項和多久後重置，點一下打開 AI 額度列表。"));
-            tb.Children.Add(Note("沒有資料的項目（沒在播歌、今天沒行程、沒有計時）會自動不顯示。點項目會從工作列往上打開對應的那一頁；正在播放：點圖示播放／暫停、點歌名打開音樂、⏭ 下一首。把檔案拖到工作列這一條上可以轉格式。在那一條上按右鍵回到這裡。"));
+            tb.Children.Add(Note("沒有資料的項目（沒在播歌、今天沒行程、沒有計時）會自動不顯示。點項目會從工作列往上打開對應的那一頁；正在播放：⏮ ⏯ ⏭ 上一首／播放暫停／下一首、點歌名打開音樂。把檔案拖到工作列這一條上可以轉格式。在那一條上按右鍵回到這裡。"));
 
             bool customText = ColorPicker.TryParse(S.TaskbarTextColor, out var tcol);
             var picker = new ColorPicker(customText ? tcol : Colors.White, c => { S.TaskbarTextColor = ColorPicker.Hex(c); Changed(); }, Fg, Dim, DarkUi.Field) { Visibility = customText ? Visibility.Visible : Visibility.Collapsed };
@@ -668,6 +671,11 @@ namespace IslandBar
             p.Children.Add(TabEditor());
             p.Children.Add(Check("展開時，左邊固定顯示 AI 額度（面板往左延伸）", S.PinQuotaStrip, v => { S.PinQuotaStrip = v; Changed(); }));
             p.Children.Add(Note("不勾的話，AI 額度在「系統」分頁裡的「AI 額度」看。"));
+
+            p.Children.Add(Heading("首頁小工具", 20));
+            p.Children.Add(Note("展開後的「首頁」是 4×2 的小工具格，分「日常」「工作」兩組。在動態島上按首頁右上角的「編輯」：新增、移除、換大小（1×1／2×1／2×2）、左右移動。"));
+            p.Children.Add(Labeled("喝水：每天目標", Segmented(new[] { ("1500 ml", 1500), ("2000 ml", 2000), ("2500 ml", 2500), ("3000 ml", 3000) }, S.WaterGoalMl, v => { S.WaterGoalMl = v; Changed(); })));
+            p.Children.Add(Labeled("喝水：按一下加", Segmented(new[] { ("100 ml", 100), ("250 ml", 250), ("350 ml", 350), ("500 ml", 500) }, S.WaterStepMl, v => { S.WaterStepMl = v; Changed(); })));
 
             p.Children.Add(Heading("收合時", 20));
             p.Children.Add(Check("顯示 AI 額度、系統資源的點點", S.ShowQuotaDots, v => { S.ShowQuotaDots = v; Changed(); }));
@@ -1655,6 +1663,9 @@ namespace IslandBar
             Row("畫面重點摘要", "目前視窗（或選取的文字）的重點", HotkeyRow(() => S.ScreenSummaryHotkey, v => S.ScreenSummaryHotkey = v, () => _h.Window?.SummaryHotkeyStatus));
             Row("畫面翻譯", "目前視窗（或選取的文字）翻成中文", HotkeyRow(() => S.ScreenTranslateHotkey, v => S.ScreenTranslateHotkey = v, () => _h.Window?.TranslateHotkeyStatus));
             Row("螢幕識字", "框選畫面上的一塊，把字複製下來", HotkeyRow(() => S.OcrHotkey, v => S.OcrHotkey = v, () => _h.Window?.OcrHotkeyStatus));
+            Row("截圖工具列", "框選後可以 Google 搜尋、翻譯、複製文字、複製圖片、存檔", HotkeyRow(() => S.SnipHotkey, v => S.SnipHotkey = v, () => _h.Window?.SnipHotkeyStatus));
+            Row("取色器", "滴管點螢幕上任何地方，複製色碼", HotkeyRow(() => S.ColorPickHotkey, v => S.ColorPickHotkey = v, () => _h.Window?.ColorPickHotkeyStatus));
+            Row("終端機複製", "在終端機／PowerShell 裡按：一塊一塊勾選要複製的段落", HotkeyRow(() => S.TerminalCopyHotkey, v => S.TerminalCopyHotkey = v, () => _h.Window?.TerminalCopyHotkeyStatus));
             Row("麥克風靜音", "開會時一鍵靜音／取消（所有程式都有效）", HotkeyRow(() => S.MicMuteHotkey, v => S.MicMuteHotkey = v, () => _h.Window?.MicMuteHotkeyStatus));
             Row("螢幕錄影", "開始（倒數 3 秒）／停止錄影", HotkeyRow(() => S.RecordHotkey, v => S.RecordHotkey = v, () => _h.Window?.RecordHotkeyStatus));
             Row("展開／收起動態島", "不用把滑鼠移上去", HotkeyRow(() => S.ExpandHotkey, v => S.ExpandHotkey = v, () => _h.Window?.ExpandHotkeyStatus));

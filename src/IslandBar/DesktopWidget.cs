@@ -36,9 +36,16 @@ namespace IslandBar
 
         private static readonly CultureInfo ZhTw = new CultureInfo("zh-TW");
         private static readonly FontFamily SymbolFont = new FontFamily("Segoe UI Symbol");
-        private static readonly Brush Secondary = Frozen(Color.FromArgb(0xA6, 0xFF, 0xFF, 0xFF));
-        private static readonly Brush Tertiary = Frozen(Color.FromArgb(0x70, 0xFF, 0xFF, 0xFF));
-        private static readonly Brush Track = Frozen(Color.FromArgb(0x26, 0xFF, 0xFF, 0xFF));
+        private static readonly Brush SecondaryDark = Frozen(Color.FromArgb(0xA6, 0xFF, 0xFF, 0xFF));
+        private static readonly Brush TertiaryDark = Frozen(Color.FromArgb(0x70, 0xFF, 0xFF, 0xFF));
+        private static readonly Brush TrackDark = Frozen(Color.FromArgb(0x26, 0xFF, 0xFF, 0xFF));
+        /// <summary>跟著主視窗風格而且是淺色：字要用深色</summary>
+        private bool LightInk => _cfg.Style == "theme" && !UiTheme.IsDark;
+        private Brush Ink => LightInk ? DarkUi.Fg : Brushes.White;
+        private Brush Secondary => LightInk ? DarkUi.Dim : SecondaryDark;
+        private Brush Tertiary => LightInk ? DarkUi.Faint : TertiaryDark;
+        private Brush Track => LightInk ? Frozen(Color.FromArgb(0x24, 0, 0, 0)) : TrackDark;
+        private Brush AccentInk => _cfg.Style == "theme" ? DarkUi.AccentText : Hex("#34D3C0");
 
         /// <summary>開啟 Windy 雷達（交給 App 處理）</summary>
         public event Action OpenRadarRequested;
@@ -55,7 +62,7 @@ namespace IslandBar
 
         public static readonly (string id, string name)[] Sections =
         {
-            ("clock", "時鐘"), ("weather", "天氣"), ("perf", "電腦效能"), ("events", "行程"), ("quota", "AI 額度"), ("pair", "NVIDIA PAIR"), ("boost", "一鍵加速")
+            ("clock", "時鐘"), ("bigclock", "大時鐘"), ("worldclock", "世界時鐘"), ("month", "月曆"), ("weather", "天氣（含一週預報）"), ("perf", "電腦效能"), ("events", "行程"), ("quota", "AI 額度"), ("pair", "NVIDIA PAIR"), ("boost", "一鍵加速")
         };
 
         public DesktopWidget(MainWindow main, AppSettings settings, WidgetConfig cfg)
@@ -152,7 +159,8 @@ namespace IslandBar
                 if (m != _tickMinute) { _tickMinute = m; Rebuild(); } // 每分鐘：時鐘、「幾分鐘後」一起更新
             };
             _main.DataChanged += OnDataChanged;
-            Closed += (s, e) => { _main.DataChanged -= OnDataChanged; _clockTimer.Stop(); _perfTimer.Stop(); };
+            UiTheme.Changed += OnThemeChanged;
+            Closed += (s, e) => { _main.DataChanged -= OnDataChanged; UiTheme.Changed -= OnThemeChanged; _clockTimer.Stop(); _perfTimer.Stop(); };
 
             MouseLeftButtonDown += OnDragStart;
             MouseMove += OnDragMove;
@@ -235,8 +243,35 @@ namespace IslandBar
         {
             double a = Math.Clamp(_cfg.Opacity, 0.0, 1.0);
             // 至少留 1/255：完全透明的地方滑鼠會穿透，就拖不動也按不到右鍵
-            _card.Background = new SolidColorBrush(Color.FromArgb((byte)Math.Max(1, Math.Round(a * 255)), 0x0D, 0x0D, 0x0F));
+            byte alpha = (byte)Math.Max(1, Math.Round(a * 255));
+            switch (_cfg.Style)
+            {
+                case "glass":
+                    // 毛玻璃：淺色半透明＋上亮下暗的光澤和細白框，看得到桌布
+                    var g = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(0.4, 1) };
+                    g.GradientStops.Add(new GradientStop(Color.FromArgb((byte)Math.Max(1, alpha * 0.42), 0xFF, 0xFF, 0xFF), 0));
+                    g.GradientStops.Add(new GradientStop(Color.FromArgb((byte)Math.Max(1, alpha * 0.22), 0xFF, 0xFF, 0xFF), 1));
+                    _card.Background = g;
+                    _card.BorderBrush = new SolidColorBrush(Color.FromArgb(0x55, 0xFF, 0xFF, 0xFF));
+                    _card.BorderThickness = new Thickness(1);
+                    break;
+                case "theme":
+                    var c = DarkUi.Panel.Color;
+                    _card.Background = new SolidColorBrush(Color.FromArgb(alpha, c.R, c.G, c.B));
+                    _card.BorderBrush = new SolidColorBrush(Color.FromArgb((byte)Math.Min(255, alpha), DarkUi.PanelBorder.Color.R, DarkUi.PanelBorder.Color.G, DarkUi.PanelBorder.Color.B));
+                    _card.BorderThickness = new Thickness(1);
+                    break;
+                default:
+                    _card.Background = new SolidColorBrush(Color.FromArgb(alpha, 0x0D, 0x0D, 0x0F));
+                    _card.BorderThickness = new Thickness(0);
+                    break;
+            }
+            Foreground = Ink;
+            if (_cfg.Style == "glass") _card.Effect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 18, ShadowDepth = 0, Opacity = 0.25, Color = Colors.Black };
+            else _card.Effect = null;
         }
+
+        private void OnThemeChanged() => Dispatcher.BeginInvoke(new Action(() => { if (_cfg.Style == "theme") { ApplyOpacity(); Rebuild(); } }));
 
         // ================================================================
         //  內容
@@ -252,12 +287,16 @@ namespace IslandBar
             _boostRam = null;
             _boostBar = null;
             _time = null;
+            _bigClock = false;
             // 依設定的順序排列
             foreach (var id in _cfg.Sections.Distinct().ToList())
             {
                 switch (id)
                 {
                     case "clock": Gap(); Section("appearance", "行為", BuildClock); break;
+                    case "bigclock": Gap(); Section("appearance", "行為", BuildBigClock); break;
+                    case "worldclock": Gap(); Section(null, null, BuildWorldClock); break;
+                    case "month": Gap(); Section("weather", "行程", BuildMonth); break;
                     case "weather": Gap(); Section("weather", "天氣地區", BuildWeather); break;
                     case "perf": Gap(); Section("system", "GPU 與 PAIR", BuildPerf); break;
                     case "events": Gap(); Section("weather", "行程", BuildEvents); break;
@@ -304,7 +343,7 @@ namespace IslandBar
             gear.MouseLeftButtonUp += (s, e) => { e.Handled = true; SettingsRequested?.Invoke(page, anchor); };
             host.MouseEnter += (s, e) => gear.Opacity = 1;
             host.MouseLeave += (s, e) => gear.Opacity = 0;
-            host.Children.Add(gear);
+            if (page != null) host.Children.Add(gear);
             _stack.Children.Add(host);
         }
 
@@ -318,10 +357,99 @@ namespace IslandBar
 
         private void UpdateClock()
         {
-            if (_time == null || !Has("clock")) return;
+            if (_time == null || !(Has("clock") || Has("bigclock"))) return;
             var now = DateTime.Now;
-            _time.Text = _settings.Use24Hour ? now.ToString("HH:mm") : now.ToString("h:mm tt", ZhTw);
+            _time.Text = _settings.Use24Hour ? now.ToString("HH:mm") : now.ToString(_bigClock ? "h:mm" : "h:mm tt", ZhTw);
             _date.Text = now.ToString("M月d日 dddd", ZhTw);
+        }
+
+        private bool _bigClock;
+
+        /// <summary>大時鐘：像鎖定畫面那樣的大字時間</summary>
+        private void BuildBigClock()
+        {
+            _bigClock = true;
+            _date = new TextBlock { FontSize = 15, Foreground = Secondary, HorizontalAlignment = HorizontalAlignment.Center };
+            _time = new TextBlock { FontSize = 92, FontWeight = FontWeights.Light, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, -14, 0, -8) };
+            _stack.Children.Add(_date);
+            _stack.Children.Add(_time);
+            var now = DateTime.Now;
+            if (!_settings.Use24Hour)
+                _stack.Children.Add(new TextBlock { Text = now.ToString("tt", ZhTw), FontSize = 13, Foreground = Tertiary, HorizontalAlignment = HorizontalAlignment.Center });
+        }
+
+        public static readonly (string id, string name, string tz)[] WorldCities =
+        {
+            ("taipei", "台北", "Taipei Standard Time"), ("tokyo", "東京", "Tokyo Standard Time"), ("seoul", "首爾", "Korea Standard Time"),
+            ("shanghai", "上海", "China Standard Time"), ("hongkong", "香港", "China Standard Time"), ("singapore", "新加坡", "Singapore Standard Time"),
+            ("bangkok", "曼谷", "SE Asia Standard Time"), ("sydney", "雪梨", "AUS Eastern Standard Time"), ("dubai", "杜拜", "Arabian Standard Time"),
+            ("mecca", "麥加", "Arab Standard Time"), ("moscow", "莫斯科", "Russian Standard Time"), ("berlin", "柏林", "W. Europe Standard Time"),
+            ("paris", "巴黎", "Romance Standard Time"), ("london", "倫敦", "GMT Standard Time"), ("newyork", "紐約", "Eastern Standard Time"),
+            ("chicago", "芝加哥", "Central Standard Time"), ("sf", "舊金山", "Pacific Standard Time"), ("honolulu", "檀香山", "Hawaiian Standard Time"),
+        };
+
+        /// <summary>世界時鐘：每個城市的時間、跟這裡差幾小時、白天還是晚上</summary>
+        private void BuildWorldClock()
+        {
+            _stack.Children.Add(new TextBlock { Text = "世界時鐘", FontSize = 12, Foreground = Secondary, Margin = new Thickness(0, 0, 0, 6) });
+            var ids = (_cfg.WorldClocks ?? new List<string>()).Where(id => WorldCities.Any(c => c.id == id)).Distinct().ToList();
+            if (ids.Count == 0) { _stack.Children.Add(new TextBlock { Text = "右鍵 →「世界時鐘城市」選要顯示的城市", Foreground = Tertiary, FontSize = 12, TextWrapping = TextWrapping.Wrap }); return; }
+            var nowUtc = DateTime.UtcNow;
+            var here = DateTime.Now;
+            var grid = new UniformGrid { Columns = Math.Min(ids.Count, 4) };
+            foreach (var id in ids)
+            {
+                var c = WorldCities.First(x => x.id == id);
+                DateTime t;
+                try { t = TimeZoneInfo.ConvertTimeFromUtc(nowUtc, TimeZoneInfo.FindSystemTimeZoneById(c.tz)); }
+                catch { continue; }
+                double diff = Math.Round((t - here).TotalHours * 2) / 2;
+                bool day = t.Hour >= 6 && t.Hour < 18;
+                var col = new StackPanel { Margin = new Thickness(0, 2, 6, 2) };
+                var head = new StackPanel { Orientation = Orientation.Horizontal };
+                head.Children.Add(new TextBlock { Text = day ? "☀" : "☾", FontFamily = SymbolFont, FontSize = 11, Foreground = day ? Hex("#FFC940") : Hex("#9DB4FF"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 5, 0) });
+                head.Children.Add(new TextBlock { Text = c.name, FontSize = 12, Foreground = Secondary, VerticalAlignment = VerticalAlignment.Center });
+                col.Children.Add(head);
+                col.Children.Add(new TextBlock { Text = _settings.Use24Hour ? t.ToString("HH:mm") : t.ToString("h:mm", ZhTw), FontSize = 22, FontWeight = FontWeights.SemiBold });
+                string rel = diff == 0 ? "同時間" : (diff > 0 ? "+" : "") + diff.ToString("0.#") + " 小時";
+                if (t.Date != here.Date) rel += t.Date > here.Date ? "・明天" : "・昨天";
+                col.Children.Add(new TextBlock { Text = rel, FontSize = 10.5, Foreground = Tertiary });
+                grid.Children.Add(col);
+            }
+            _stack.Children.Add(grid);
+        }
+
+        /// <summary>月曆：這個月，今天圈起來，有行程的日子下面一個點</summary>
+        private void BuildMonth()
+        {
+            var today = DateTime.Today;
+            var first = new DateTime(today.Year, today.Month, 1);
+            _stack.Children.Add(new TextBlock { Text = today.ToString("yyyy 年 M 月", ZhTw), FontSize = 13, FontWeight = FontWeights.SemiBold, Margin = new Thickness(2, 0, 0, 6) });
+            var grid = new UniformGrid { Columns = 7 };
+            foreach (var d in new[] { "日", "一", "二", "三", "四", "五", "六" })
+                grid.Children.Add(new TextBlock { Text = d, FontSize = 10.5, Foreground = Tertiary, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 0, 0, 4) });
+            var busy = new HashSet<DateTime>(_main.CalendarEvents.Where(e => e.Start.Year == today.Year && e.Start.Month == today.Month).Select(e => e.Start.Date));
+            int lead = (int)first.DayOfWeek;
+            for (int i = 0; i < lead; i++) grid.Children.Add(new Border());
+            int days = DateTime.DaysInMonth(today.Year, today.Month);
+            for (int day = 1; day <= days; day++)
+            {
+                var date = new DateTime(today.Year, today.Month, day);
+                bool isToday = date == today;
+                var cell = new Grid { Height = 28 };
+                if (isToday) cell.Children.Add(new Ellipse { Width = 24, Height = 24, Fill = AccentInk, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center });
+                var num = new TextBlock
+                {
+                    Text = day.ToString(), FontSize = 12, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+                    FontWeight = isToday ? FontWeights.Bold : FontWeights.Normal,
+                    Foreground = isToday ? Brushes.Black : date < today ? Tertiary : (date.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday ? Secondary : Ink)
+                };
+                cell.Children.Add(num);
+                if (busy.Contains(date) && !isToday)
+                    cell.Children.Add(new Ellipse { Width = 4, Height = 4, Fill = AccentInk, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 0, 1) });
+                grid.Children.Add(cell);
+            }
+            _stack.Children.Add(grid);
         }
 
         private void BuildWeather()
@@ -724,6 +852,35 @@ namespace IslandBar
                     Rebuild();
                 };
                 menu.Items.Add(item);
+            }
+            menu.Items.Add(new Separator());
+            var style = new MenuItem { Header = "外觀" };
+            foreach (var (sid, sname) in new[] { ("dark", "深色"), ("glass", "毛玻璃（淺色半透明）"), ("theme", "跟著主視窗風格") })
+            {
+                var it = new MenuItem { Header = sname, IsCheckable = true, IsChecked = (_cfg.Style ?? "dark") == sid };
+                string v = sid;
+                it.Click += (s, e) => { _cfg.Style = v; _settings.Save(); ApplyOpacity(); Rebuild(); };
+                style.Items.Add(it);
+            }
+            menu.Items.Add(style);
+            if (Has("worldclock"))
+            {
+                var cities = new MenuItem { Header = "世界時鐘城市" };
+                foreach (var c in WorldCities)
+                {
+                    var it = new MenuItem { Header = c.name, IsCheckable = true, IsChecked = _cfg.WorldClocks?.Contains(c.id) == true, StaysOpenOnClick = true };
+                    string cid = c.id;
+                    it.Click += (s, e) =>
+                    {
+                        _cfg.WorldClocks ??= new List<string>();
+                        if (it.IsChecked) { if (!_cfg.WorldClocks.Contains(cid)) _cfg.WorldClocks.Add(cid); }
+                        else _cfg.WorldClocks.Remove(cid);
+                        _settings.Save();
+                        Rebuild();
+                    };
+                    cities.Items.Add(it);
+                }
+                menu.Items.Add(cities);
             }
             menu.Items.Add(new Separator());
             var locked = new MenuItem { Header = "鎖定位置與大小", IsCheckable = true, IsChecked = _cfg.Locked };

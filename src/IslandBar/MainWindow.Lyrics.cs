@@ -106,6 +106,10 @@ namespace IslandBar
             }
         }
 
+        /// <summary>現在唱到的那一句（工作列、首頁用）；沒有歌詞就是 null</summary>
+        public string CurrentLyricLine => LyricsActive && _lyricIndex >= 0 && _lyricIndex < _lyrics.Count
+            ? (string.IsNullOrWhiteSpace(_lyrics[_lyricIndex].Text) ? "♪" : _lyrics[_lyricIndex].Text) : null;
+
         public string DebugLyricState => $"active={LyricsActive} lines={_lyrics?.Count ?? 0} index={_lyricIndex} width={CompactTitle.Width}";
 
         /// <summary>測試用：假裝在放一首歌，直接給歌詞（不上網）</summary>

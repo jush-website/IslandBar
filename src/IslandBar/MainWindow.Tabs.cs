@@ -14,13 +14,13 @@ namespace IslandBar
     {
         public static readonly (string id, string name)[] TabChoices =
         {
-            ("media", "音樂"), ("calendar", "行程與提醒"), ("weather", "天氣"), ("system", "系統與 AI 額度"), ("clip", "剪貼簿"), ("quick", "快速設定")
+            ("home", "首頁小工具"), ("media", "音樂"), ("calendar", "行程與提醒"), ("weather", "天氣"), ("system", "系統與 AI 額度"), ("clip", "剪貼簿"), ("quick", "快速設定")
         };
-        public static readonly string[] DefaultTabs = { "media", "calendar", "weather", "system", "clip", "quick" };
+        public static readonly string[] DefaultTabs = { "home", "media", "calendar", "weather", "system", "clip", "quick" };
 
         private RadioButton TabFor(string id) => id switch
         {
-            "media" => TabMedia, "calendar" => TabCalendar, "weather" => TabWeather, "system" => TabStats, "clip" => TabClip, "quick" => TabQuick, _ => null
+            "home" => TabHome, "media" => TabMedia, "calendar" => TabCalendar, "weather" => TabWeather, "system" => TabStats, "clip" => TabClip, "quick" => TabQuick, _ => null
         };
 
         /// <summary>依設定排分頁按鈕（暫存架有東西才出現，固定在快速設定前面）</summary>

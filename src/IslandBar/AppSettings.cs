@@ -34,7 +34,7 @@ namespace IslandBar
         /// <summary>展開面板的每個分頁底部固定顯示 AI 額度</summary>
         public bool PinQuotaStrip { get; set; } = true;
         /// <summary>展開時的分頁與順序（media、calendar、weather、system、clip、quick）；暫存架有東西才出現</summary>
-        public List<string> IslandTabs { get; set; } = new List<string> { "media", "calendar", "weather", "system", "clip", "quick" };
+        public List<string> IslandTabs { get; set; } = new List<string> { "home", "media", "calendar", "weather", "system", "clip", "quick" };
 
         /// <summary>收合時顯示 AI 額度點點</summary>
         public bool ShowQuotaDots { get; set; } = true;
@@ -191,6 +191,27 @@ namespace IslandBar
         public string TaskbarQuotaMode { get; set; } = "rotate";
         /// <summary>工作列每一項的最寬（DIP）：0＝不限；沒寫的用預設（正在播放 180、下一個行程 160）</summary>
         public Dictionary<string, int> TaskbarItemWidths { get; set; } = new Dictionary<string, int>();
+        /// <summary>工作列「正在播放」：顯示專輯封面、進度條、目前那句歌詞</summary>
+        public bool TaskbarMediaArt { get; set; } = true;
+        public bool TaskbarMediaProgress { get; set; } = true;
+        public bool TaskbarMediaLyric { get; set; } = true;
+
+        /// <summary>首頁小工具格：現在用哪一組（daily 日常／work 工作）、每一組放了什麼</summary>
+        public string HomeProfile { get; set; } = "daily";
+        public Dictionary<string, List<HomeWidget>> HomeLayouts { get; set; }
+        public bool HomeTabAdded { get; set; }
+        /// <summary>喝水：每天目標、按一下加多少、今天喝了多少（日期不是今天就從 0 算）</summary>
+        public int WaterGoalMl { get; set; } = 2000;
+        public int WaterStepMl { get; set; } = 250;
+        public int WaterMl { get; set; }
+        public string WaterDate { get; set; } = "";
+
+        /// <summary>截圖工具列、取色器、終端機複製的快捷鍵</summary>
+        public string SnipHotkey { get; set; } = "Ctrl+Alt+X";
+        public string ColorPickHotkey { get; set; } = "Ctrl+Alt+P";
+        public string TerminalCopyHotkey { get; set; } = "Ctrl+Alt+C";
+        /// <summary>取色器：最近取過的顏色（最新的在前面）</summary>
+        public List<string> RecentColors { get; set; } = new List<string>();
         public bool RecordSystemAudio { get; set; } = true;
         public bool RecordCursor { get; set; } = true;
         public int RecordFps { get; set; } = 30;
@@ -402,5 +423,9 @@ namespace IslandBar
         public double? Width { get; set; }
         /// <summary>自訂高度（null＝自動符合內容；內容放不下時可以用滾輪捲動）</summary>
         public double? Height { get; set; }
+        /// <summary>外觀：dark 深色／glass 毛玻璃（淺色半透明）／theme 跟著主視窗風格</summary>
+        public string Style { get; set; } = "dark";
+        /// <summary>世界時鐘的城市（DesktopWidget.WorldCities 的 id）</summary>
+        public List<string> WorldClocks { get; set; } = new List<string> { "tokyo", "london", "newyork", "sf" };
     }
 }

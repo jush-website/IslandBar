@@ -198,6 +198,7 @@ namespace IslandBar
             ApplyTaskbarStrip();  // 工作列模式：一開就放進工作列
             BuildCalendar();
             UpdateTimerUi();
+            MigrateHomeTab();     // 首頁小工具格：第一次用到時放到分頁最前面
             ApplyTabOrder();
             UiTick();
             ApplyMode(animate: false);
@@ -237,6 +238,8 @@ namespace IslandBar
             _dotSignature = "#";
             RefreshItems();
             ApplyTabOrder();
+            _homeSig = null;
+            if (TabHome.IsChecked == true && PageHome.Visibility == Visibility.Visible) BuildHome();
             UpdateSysView();
             if (_currentMedia != null) CompactTitle.Visibility = _settings.ShowCompactTitle ? Visibility.Visible : Visibility.Collapsed;
             if (_currentMedia != null) UpdateLyricsTrack(_currentMedia);
@@ -957,6 +960,7 @@ namespace IslandBar
         {
             if (PageMedia == null) return; // InitializeComponent 期間
             PageMedia.Visibility = TabMedia.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+            PageHome.Visibility = TabHome.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
             PageCalendar.Visibility = TabCalendar.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
             PageSystem.Visibility = TabStats.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
             PageQuick.Visibility = TabQuick.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
@@ -973,6 +977,7 @@ namespace IslandBar
             if (TabStats.IsChecked == true) UpdateStatsUi();
             if (TabQuick.IsChecked == true) { UpdateDarkModeTile(); OnQuickTabShown(); }
             if (TabCalendar.IsChecked == true) { BuildCalendar(); BuildUpcoming(); }
+            if (TabHome.IsChecked == true) OnHomeTabShown();
         }
 
         // ================================================================
@@ -1000,6 +1005,7 @@ namespace IslandBar
             if (_currentMedia != null && _mode == IslandMode.Expanded) UpdateMediaProgress();
 
             TimerTick();
+            if (_mode == IslandMode.Expanded) HomeTick();
         }
         private DateTime _lastDay = DateTime.MinValue;
 

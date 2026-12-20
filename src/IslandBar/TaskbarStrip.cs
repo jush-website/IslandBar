@@ -219,12 +219,15 @@ namespace IslandBar
             double maxDip = maxPx / scale;
 
             var items = BuildItems();
-            string sig = string.Join("|", items.Select(i => i.text + i.glyph)) + "|" + maxDip.ToString("0") + _lightTaskbar;
+            string sig = string.Join("|", items.Select(i => i.text + i.glyph + i.line2 + (i.art != null ? i.art.GetHashCode() : 0) + (i.progress != null))) + "|" + maxDip.ToString("0") + _lightTaskbar;
             if (sig != _lastSig)
             {
                 _lastSig = sig;
+                _progressScale = null;
+                _progressFn = null;
                 Layout(items, maxDip, r.Height / scale);
             }
+            if (_progressScale != null && _progressFn != null) { try { _progressScale.ScaleX = _progressFn(); } catch { } }
             _row.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
             double wantDip = Math.Min(maxDip, Math.Ceiling(_row.DesiredSize.Width) + 4);
             if (_row.Children.Count == 0) wantDip = 0;
@@ -273,6 +276,10 @@ namespace IslandBar
             public Action extraClick;
             public bool stacked;       // 上下兩行（網速、CPU：比較窄）
             public string template;    // 量寬度用的樣板：數字一直變（網速、CPU…）時寬度固定，旁邊的不會跳
+            public ImageSource art;    // 歌：專輯封面
+            public string line2;       // 歌：第二行（目前那句歌詞，沒有就是歌手）
+            public Func<double> progress;  // 歌：播放進度 0~1（每秒更新，不用重排）
+            public Action prevClick;   // 歌：上一首
         }
 
         private List<Item> BuildItems()
@@ -307,12 +314,23 @@ namespace IslandBar
                 {
                     var m = _w.CurrentMedia;
                     if (m == null || string.IsNullOrWhiteSpace(m.Title)) return null;
-                    string t = m.Title + (string.IsNullOrWhiteSpace(m.Artist) ? "" : " · " + m.Artist);
+                    var st = _w.Settings;
+                    string lyric = st.TaskbarMediaLyric ? _w.CurrentLyricLine : null;
+                    bool twoLines = lyric != null || (st.TaskbarMediaArt && !string.IsNullOrWhiteSpace(m.Artist));
+                    string t = twoLines ? m.Title : m.Title + (string.IsNullOrWhiteSpace(m.Artist) ? "" : " · " + m.Artist);
                     return new Item
                     {
-                        id = id, glyph = m.IsPlaying ? "" : "", text = t, shrinkable = true, glyphColor = accent,
-                        tip = $"{m.Title}\n{m.Artist}\n點圖示：播放／暫停；點歌名：打開音樂；⏭：下一首", tab = "media",
-                        glyphClick = () => _w.MediaPlayPause(), extraGlyph = "", extraClick = () => _w.MediaNext()
+                        id = id, glyph = m.IsPlaying ? "\uE769" : "\uE768", text = t, shrinkable = true, glyphColor = accent,
+                        tip = $"{m.Title}\n{m.Artist}\n點圖示：播放／暫停；點歌名：打開音樂；⏮ ⏭：上一首、下一首", tab = "media",
+                        glyphClick = () => _w.MediaPlayPause(), extraGlyph = "\uE893", extraClick = () => _w.MediaNext(),
+                        prevClick = () => _w.MediaPrev(),
+                        art = st.TaskbarMediaArt ? m.Art : null,
+                        line2 = twoLines ? (lyric ?? m.Artist) : null,
+                        progress = st.TaskbarMediaProgress && m.Duration.TotalSeconds > 1 ? () =>
+                        {
+                            var cm = _w.CurrentMedia;
+                            return cm == null || cm.Duration.TotalSeconds <= 1 ? 0 : Math.Clamp(cm.LivePosition.TotalSeconds / cm.Duration.TotalSeconds, 0, 1);
+                        } : null
                     };
                 }
                 case "next":
@@ -478,7 +496,7 @@ namespace IslandBar
         }
 
         /// <summary>每一項的最寬（DIP，整項含圖示）；0＝不限。設定裡可以調，沒設就用預設（歌名、行程比較長，預設收窄一點）</summary>
-        public static int DefaultItemWidth(string id) => id switch { "media" => 180, "next" => 160, _ => 0 };
+        public static int DefaultItemWidth(string id) => id switch { "media" => 240, "next" => 160, _ => 0 };
 
         private double ItemCap(Item it)
         {
@@ -566,54 +584,126 @@ namespace IslandBar
             return sb.ToString();
         }
 
+        private static bool IsRichMedia(Item it) => it.id == "media" && (it.art != null || it.line2 != null || it.progress != null);
+
+        private ScaleTransform _progressScale;
+        private Func<double> _progressFn;
+
+        /// <summary>
+        /// 正在播放（完整版）：[封面] [歌名／歌詞或歌手／進度條] [⏮ ⏯ ⏭]。
+        /// 進度條每秒更新，不用整條重排。
+        /// </summary>
+        private void BuildMediaContent(Item it, StackPanel sp, double? maxWidth, out TextBlock textBlock)
+        {
+            if (it.art != null)
+            {
+                var art = new Border
+                {
+                    Width = 26, Height = 26, CornerRadius = new CornerRadius(5), ClipToBounds = true, Margin = new Thickness(0, 0, 7, 0), VerticalAlignment = VerticalAlignment.Center,
+                    Background = new ImageBrush(it.art) { Stretch = Stretch.UniformToFill }
+                };
+                sp.Children.Add(art);
+            }
+            var col = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+            var weight = _w.Settings.IslandFontWeight >= 1 ? FontWeights.SemiBold : FontWeights.Medium;
+            var title = new TextBlock { Text = it.text, FontSize = it.line2 != null ? 11.5 : 12.5, Foreground = _fg, TextTrimming = TextTrimming.CharacterEllipsis, FontWeight = weight };
+            col.Children.Add(title);
+            TextBlock second = null;
+            if (it.line2 != null)
+            {
+                second = new TextBlock { Text = it.line2, FontSize = 10, Foreground = _dim, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 0, 0, 0) };
+                col.Children.Add(second);
+            }
+            title.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            double natural = title.DesiredSize.Width;
+            if (second != null) { second.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity)); natural = Math.Max(natural, second.DesiredSize.Width); }
+            // 給 Plan() 量寬度用：取兩行裡比較寬的那行
+            textBlock = second != null && second.DesiredSize.Width > title.DesiredSize.Width ? second : title;
+            if (maxWidth.HasValue) col.MaxWidth = Math.Max(20, maxWidth.Value);
+            if (it.progress != null)
+            {
+                var track = new Grid { Height = 2, Margin = new Thickness(0, 3, 0, 0) };
+                track.Children.Add(new Border { Background = _hover, CornerRadius = new CornerRadius(1) });
+                var fill = new Border { Background = it.glyphColor ?? _fg, CornerRadius = new CornerRadius(1), RenderTransformOrigin = new Point(0, 0.5) };
+                var sc = new ScaleTransform(it.progress(), 1);
+                fill.RenderTransform = sc;
+                track.Children.Add(fill);
+                col.Children.Add(track);
+                _progressScale = sc;
+                _progressFn = it.progress;
+            }
+            sp.Children.Add(col);
+
+            TextBlock Ctl(string glyph, string tip, Action click, double size)
+            {
+                var g = new TextBlock { Text = glyph, FontFamily = DarkUi.Icons, FontSize = size, Foreground = _dim, VerticalAlignment = VerticalAlignment.Center, Background = Brushes.Transparent, Padding = new Thickness(4, 4, 4, 4), ToolTip = tip, Cursor = Cursors.Hand };
+                g.MouseEnter += (s, e) => g.Foreground = _fg;
+                g.MouseLeave += (s, e) => g.Foreground = _dim;
+                g.MouseLeftButtonUp += (s, e) => { e.Handled = true; click?.Invoke(); };
+                return g;
+            }
+            var ctl = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(4, 0, -4, 0), VerticalAlignment = VerticalAlignment.Center };
+            ctl.Children.Add(Ctl("\uE892", "上一首", it.prevClick, 10.5));
+            var play = Ctl(it.glyph, "播放／暫停", it.glyphClick, 12.5);
+            play.Foreground = it.glyphColor ?? _fg;
+            play.MouseLeave += (s, e) => play.Foreground = it.glyphColor ?? _fg;
+            ctl.Children.Add(play);
+            ctl.Children.Add(Ctl("\uE893", "下一首", it.extraClick, 10.5));
+            sp.Children.Add(ctl);
+        }
+
         private FrameworkElement MakeElement(Item it, double? maxWidth, out TextBlock textBlock)
         {
             textBlock = null;
             var sp = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-            if (it.glyph != null)
+            if (IsRichMedia(it)) BuildMediaContent(it, sp, maxWidth, out textBlock);
+            else
             {
-                var g = new TextBlock { Text = it.glyph, FontFamily = DarkUi.Icons, FontSize = 13, Foreground = it.glyphColor ?? _dim, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, string.IsNullOrEmpty(it.text) ? 0 : 6, 0), Background = Brushes.Transparent };
-                if (it.glyphClick != null) g.MouseLeftButtonUp += (s, e) => { e.Handled = true; it.glyphClick(); };
-                sp.Children.Add(g);
-            }
-            if (!string.IsNullOrEmpty(it.text))
-            {
-                var tb = new TextBlock
+                if (it.glyph != null)
                 {
-                    Text = it.text, FontSize = it.stacked ? 10.5 : 12.5, Foreground = _fg, VerticalAlignment = VerticalAlignment.Center,
-                    TextTrimming = TextTrimming.CharacterEllipsis, FontWeight = _w.Settings.IslandFontWeight >= 1 ? FontWeights.Medium : FontWeights.Normal
-                };
-                if (it.stacked)
-                {
-                    // 上下兩行：行距縮緊，兩行剛好塞進工作列的高度
-                    tb.LineStackingStrategy = LineStackingStrategy.BlockLineHeight;
-                    tb.LineHeight = 13;
-                    tb.TextTrimming = TextTrimming.None;
+                    var g = new TextBlock { Text = it.glyph, FontFamily = DarkUi.Icons, FontSize = 13, Foreground = it.glyphColor ?? _dim, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, string.IsNullOrEmpty(it.text) ? 0 : 6, 0), Background = Brushes.Transparent };
+                    if (it.glyphClick != null) g.MouseLeftButtonUp += (s, e) => { e.Handled = true; it.glyphClick(); };
+                    sp.Children.Add(g);
                 }
-                textBlock = tb;
-                if (maxWidth.HasValue) tb.MaxWidth = Math.Max(20, maxWidth.Value);
-                var samples = new List<string>();
-                if (it.alts != null && it.alts.Count > 1) samples.AddRange(it.alts.Select(a => System.Text.RegularExpressions.Regex.Replace(a, @"\d+", m => new string('8', Math.Max(2, m.Length)))));
-                if (!string.IsNullOrEmpty(it.template)) samples.Add(it.template);
-                if (samples.Count > 0)
+                if (!string.IsNullOrEmpty(it.text))
                 {
-                    // 寬度固定成最寬的情況（輪播的每一項、數字變大時）
-                    double widest = 0;
-                    foreach (var a in samples)
+                    var tb = new TextBlock
                     {
-                        var probe = new TextBlock { Text = a, FontSize = tb.FontSize, FontWeight = tb.FontWeight, FontFamily = FontFamily };
-                        probe.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-                        widest = Math.Max(widest, probe.DesiredSize.Width);
+                        Text = it.text, FontSize = it.stacked ? 10.5 : 12.5, Foreground = _fg, VerticalAlignment = VerticalAlignment.Center,
+                        TextTrimming = TextTrimming.CharacterEllipsis, FontWeight = _w.Settings.IslandFontWeight >= 1 ? FontWeights.Medium : FontWeights.Normal
+                    };
+                    if (it.stacked)
+                    {
+                        // 上下兩行：行距縮緊，兩行剛好塞進工作列的高度
+                        tb.LineStackingStrategy = LineStackingStrategy.BlockLineHeight;
+                        tb.LineHeight = 13;
+                        tb.TextTrimming = TextTrimming.None;
                     }
-                    tb.Width = Math.Min(Math.Ceiling(widest) + 1, maxWidth ?? double.PositiveInfinity);
+                    textBlock = tb;
+                    if (maxWidth.HasValue) tb.MaxWidth = Math.Max(20, maxWidth.Value);
+                    var samples = new List<string>();
+                    if (it.alts != null && it.alts.Count > 1) samples.AddRange(it.alts.Select(a => System.Text.RegularExpressions.Regex.Replace(a, @"\d+", m => new string('8', Math.Max(2, m.Length)))));
+                    if (!string.IsNullOrEmpty(it.template)) samples.Add(it.template);
+                    if (samples.Count > 0)
+                    {
+                        // 寬度固定成最寬的情況（輪播的每一項、數字變大時）
+                        double widest = 0;
+                        foreach (var a in samples)
+                        {
+                            var probe = new TextBlock { Text = a, FontSize = tb.FontSize, FontWeight = tb.FontWeight, FontFamily = FontFamily };
+                            probe.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+                            widest = Math.Max(widest, probe.DesiredSize.Width);
+                        }
+                        tb.Width = Math.Min(Math.Ceiling(widest) + 1, maxWidth ?? double.PositiveInfinity);
+                    }
+                    sp.Children.Add(tb);
                 }
-                sp.Children.Add(tb);
-            }
-            if (it.extraGlyph != null)
-            {
-                var x = new TextBlock { Text = it.extraGlyph, FontFamily = DarkUi.Icons, FontSize = 11, Foreground = _dim, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 0, 0), Background = Brushes.Transparent, ToolTip = "下一首" };
-                if (it.extraClick != null) x.MouseLeftButtonUp += (s, e) => { e.Handled = true; it.extraClick(); };
-                sp.Children.Add(x);
+                if (it.extraGlyph != null)
+                {
+                    var x = new TextBlock { Text = it.extraGlyph, FontFamily = DarkUi.Icons, FontSize = 11, Foreground = _dim, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 0, 0), Background = Brushes.Transparent, ToolTip = "下一首" };
+                    if (it.extraClick != null) x.MouseLeftButtonUp += (s, e) => { e.Handled = true; it.extraClick(); };
+                    sp.Children.Add(x);
+                }
             }
             var b = new Border
             {

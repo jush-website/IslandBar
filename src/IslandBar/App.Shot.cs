@@ -241,6 +241,7 @@ namespace IslandBar
                     await Task.Delay(1500);
                     Save(_window.RootVisual, Path.Combine(dir, "island-root-" + tab + ".png"));
                 }
+                await RunToolShots(dir);
                 // 工作列模式：抓整個螢幕下面那一條看位置
                 try
                 {
@@ -853,6 +854,124 @@ namespace IslandBar
                 bmp.Save(path, System.Drawing.Imaging.ImageFormat.Png);
             }
             catch (Exception ex) { File.WriteAllText(path + ".txt", ex.ToString()); }
+        }
+
+        /// <summary>首頁小工具格、截圖工具列、取色器、終端機複製、桌面小工具新區塊</summary>
+        private async Task RunToolShots(string dir)
+        {
+            var log = new System.Text.StringBuilder();
+            // 首頁：日常、工作、編輯模式、新增清單
+            try
+            {
+                foreach (var (profile, edit, gallery, name) in new[] { ("daily", false, false, "daily"), ("work", false, false, "work"), ("daily", true, false, "edit"), ("daily", true, true, "gallery") })
+                {
+                    _window.DebugHome(profile, edit, gallery);
+                    await Task.Delay(1300);
+                    Save(_window.RootVisual, Path.Combine(dir, $"home-{name}.png"));
+                }
+                // 每一種小工具、每一種大小都畫一次（看有沒有出錯）
+                var all = MainWindow.HomeCatalog.SelectMany(c => c.sizes.Split(',').Select(sz => new HomeWidget(c.id, int.Parse(sz.Split('x')[0]), int.Parse(sz.Split('x')[1])))).ToList();
+                for (int i = 0; i < all.Count; i += 4)
+                {
+                    _settings.HomeLayouts ??= new System.Collections.Generic.Dictionary<string, System.Collections.Generic.List<HomeWidget>>();
+                    _settings.HomeLayouts["work"] = all.Skip(i).Take(4).ToList();
+                    _window.DebugHome("work", false, false);
+                    await Task.Delay(900);
+                    Save(_window.RootVisual, Path.Combine(dir, $"home-all-{i / 4}.png"));
+                }
+                _settings.HomeLayouts.Remove("work");
+                _window.DebugHome("daily", false, false);
+                var placed = MainWindow.PlaceHome(MainWindow.DefaultHomeLayout("daily"), out int used, out var over);
+                log.AppendLine($"home daily placed={placed.Count} used={used} overflow={over.Count} :: " + string.Join(" ", placed.Select(p => $"{p.w.Type}@{p.row},{p.col}")));
+                _window.DebugCollapse();
+                await Task.Delay(500);
+            }
+            catch (Exception ex) { log.AppendLine("home ERROR " + ex); }
+
+            // 截圖工具列、取色器
+            try
+            {
+                var snip = await _window.DebugOpenSnip(false);
+                await Task.Delay(700);
+                snip.DebugSelect(new Rect(200, 150, 360, 200));
+                await Task.Delay(600);
+                Save(snip.Content as Visual, Path.Combine(dir, "snip-toolbar.png"));
+                snip.Close();
+                var pick = await _window.DebugOpenSnip(true);
+                await Task.Delay(700);
+                pick.DebugPickAt(new Point(300, 300));
+                await Task.Delay(400);
+                Save(pick.Content as Visual, Path.Combine(dir, "color-picker.png"));
+                pick.Close();
+                log.AppendLine("snip/pick ok");
+            }
+            catch (Exception ex) { log.AppendLine("snip ERROR " + ex); }
+
+            // 終端機：切區塊（假資料）＋真的開一個 PowerShell 讀內容
+            try
+            {
+                string fake = "Windows PowerShell\nCopyright (C) Microsoft Corporation.\n\nPS C:\\Users\\me> git status\nOn branch main\nnothing to commit\nPS C:\\Users\\me> dir\n\n    Directory: C:\\Users\\me\n\nMode  Name\n----  ----\nd---- Desktop\nPS C:\\Users\\me> \n";
+                var blocks = TerminalText.Split(fake.Replace("\r", ""));
+                log.AppendLine("split ps: " + string.Join(" | ", blocks.Select(b => (b.IsPreamble ? "[pre]" : b.IsCurrent ? "[cur]" : "") + b.Command + $"({b.Output.Count})")));
+                var bash = TerminalText.Split("me@box:~/proj$ ls\na.txt  b.txt\n(venv) me@box:~/proj$ python -V\nPython 3.12.1\nC:\\>echo hi\nhi\n❯ npm test\nok");
+                log.AppendLine("split mixed: " + string.Join(" | ", bash.Select(b => b.Command + $"({b.Output.Count})")));
+                log.AppendLine("transform: " + TerminalCopyWindow.Transform("$ npm install\n$ npm run build\n", true, true, true).Replace("\r", "\\r").Replace("\n", "\\n"));
+                log.AppendLine("unwrap: " + TerminalText.Unwrap("abc\u0001def", true) + " / " + TerminalText.Unwrap("abc\u0001def", false).Replace("\n", "\\n"));
+
+                var psi = new System.Diagnostics.ProcessStartInfo("powershell.exe", "-NoLogo -NoExit -Command \"Write-Output 'hello terminal'; Get-Date -Format yyyy; 1..3 | ForEach-Object { 'line ' + $_ }\"") { UseShellExecute = true };
+                using var ps = System.Diagnostics.Process.Start(psi);
+                IntPtr hwnd = IntPtr.Zero;
+                for (int i = 0; i < 40 && hwnd == IntPtr.Zero; i++)
+                {
+                    await Task.Delay(250);
+                    hwnd = TerminalText.FindTerminal(IntPtr.Zero);
+                }
+                await Task.Delay(1500);
+                log.AppendLine($"terminal hwnd={hwnd} class={(hwnd == IntPtr.Zero ? "" : TerminalText.ClassOf(hwnd))}");
+                if (hwnd != IntPtr.Zero)
+                {
+                    var r = await Task.Run(() => TerminalText.Read(hwnd));
+                    string sample = (r.Text ?? "").Replace("\u0001", "⏎");
+                    log.AppendLine($"read how={r.How} cols={r.Columns} chars={r.Text?.Length ?? 0} err={r.Error}");
+                    log.AppendLine("---- text ----\n" + (sample.Length > 1500 ? sample.Substring(sample.Length - 1500) : sample) + "\n--------------");
+                    if (!string.IsNullOrWhiteSpace(r.Text))
+                    {
+                        var win = new TerminalCopyWindow(r, (h, t) => Task.FromResult(true));
+                        win.Show();
+                        await Task.Delay(1200);
+                        Save(win.Content as Visual, Path.Combine(dir, "terminal-copy.png"));
+                        win.Close();
+                    }
+                }
+                try { if (!ps.HasExited) ps.Kill(true); } catch { }
+            }
+            catch (Exception ex) { log.AppendLine("terminal ERROR " + ex); }
+            try
+            {
+                var tw = new TerminalCopyWindow(new TerminalText.Result { App = "測試", Text = "PS C:\\Users\\me> git log --oneline -3\n5f2310f v1.16.61\n507b9b7 Taskbar drag\n1798c30 v1.16.60\nPS C:\\Users\\me> npm run build\n> build\n> vite build\n\u0001  ✓ 120 modules transformed.\nerror TS2304: Cannot find name 'foo'.\nPS C:\\Users\\me> " }, (h, t) => Task.FromResult(true));
+                tw.Show();
+                await Task.Delay(1000);
+                Save(tw.Content as Visual, Path.Combine(dir, "terminal-copy-fake.png"));
+                tw.Close();
+            }
+            catch (Exception ex) { log.AppendLine("terminal fake ERROR " + ex); }
+
+            // 桌面小工具：新區塊、三種外觀
+            try
+            {
+                foreach (var style in new[] { "dark", "glass", "theme" })
+                {
+                    var cfg = new WidgetConfig { Sections = new System.Collections.Generic.List<string> { "bigclock", "worldclock", "month", "weather" }, Style = style, Left = 40, Top = 40, Width = 420 };
+                    var w = new DesktopWidget(_window, _settings, cfg);
+                    w.Show();
+                    await Task.Delay(1200);
+                    Save(w.Content as Visual, Path.Combine(dir, $"desktop-widget-{style}.png"));
+                    w.Close();
+                }
+                log.AppendLine("desktop widgets ok");
+            }
+            catch (Exception ex) { log.AppendLine("widget ERROR " + ex); }
+            File.WriteAllText(Path.Combine(dir, "tools.txt"), log.ToString());
         }
 
         private static void Save(Visual v, string path)

@@ -64,6 +64,9 @@ namespace IslandBar
             RecordHotkeyStatus = RegisterOne(HotkeyRecordId, _summaryHotkeySuspended ? "" : (_settings.RecordHotkey ?? ""), ref _recordHotkeyOn, RecordHotkeyStatus);
             HideHotkeyStatus = RegisterOne(HotkeyHideId, _summaryHotkeySuspended ? "" : (_settings.HideHotkey ?? ""), ref _hideHotkeyOn, HideHotkeyStatus);
             ExpandHotkeyStatus = RegisterOne(HotkeyExpandId, _summaryHotkeySuspended ? "" : (_settings.ExpandHotkey ?? ""), ref _expandHotkeyOn, ExpandHotkeyStatus);
+            SnipHotkeyStatus = RegisterOne(HotkeySnipId, _summaryHotkeySuspended ? "" : (_settings.SnipHotkey ?? ""), ref _snipHotkeyOn, SnipHotkeyStatus);
+            ColorPickHotkeyStatus = RegisterOne(HotkeyColorId, _summaryHotkeySuspended ? "" : (_settings.ColorPickHotkey ?? ""), ref _colorHotkeyOn, ColorPickHotkeyStatus);
+            TerminalCopyHotkeyStatus = RegisterOne(HotkeyTerminalId, _summaryHotkeySuspended ? "" : (_settings.TerminalCopyHotkey ?? ""), ref _terminalHotkeyOn, TerminalCopyHotkeyStatus);
         }
 
         private string RegisterOne(int id, string want, ref string current, string status)
@@ -89,7 +92,11 @@ namespace IslandBar
             UnregisterHotKey(_hwnd, HotkeyRecordId);
             UnregisterHotKey(_hwnd, HotkeyHideId);
             UnregisterHotKey(_hwnd, HotkeyExpandId);
+            UnregisterHotKey(_hwnd, HotkeySnipId);
+            UnregisterHotKey(_hwnd, HotkeyColorId);
+            UnregisterHotKey(_hwnd, HotkeyTerminalId);
             _summaryHotkeyOn = _translateHotkeyOn = _ocrHotkeyOn = _micHotkeyOn = _recordHotkeyOn = _hideHotkeyOn = _expandHotkeyOn = null;
+            _snipHotkeyOn = _colorHotkeyOn = _terminalHotkeyOn = null;
         }
 
         /// <summary>設定畫面在錄新的快捷鍵時先放開，不然按下去會直接觸發</summary>

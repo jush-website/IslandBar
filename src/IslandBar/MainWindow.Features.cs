@@ -65,6 +65,7 @@ namespace IslandBar
             {
                 case "shelf": TabShelf.Visibility = Visibility.Visible; TabShelf.IsChecked = true; break;
                 case "quick": TabQuick.IsChecked = true; break;
+                case "home": TabHome.IsChecked = true; break;
                 case "media": TabMedia.IsChecked = true; break;
                 case "quota": TabStats.IsChecked = true; if (SysViewQuota.Visibility == Visibility.Visible || _allItems.Any(i => i.Group != "sys")) SysViewQuota.IsChecked = true; else SysViewPair.IsChecked = true; break;
                 case "pair": TabStats.IsChecked = true; SysViewPair.IsChecked = true; break;
