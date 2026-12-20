@@ -39,6 +39,7 @@ namespace IslandBar
             ("battery", "裝置電量", ""),
             ("energy", "耗電", ""),
             ("chat", "對話按鈕", ""),
+            ("home", "首頁小工具（圖示）", "\uE80F"),
             ("calendar", "日曆（圖示）", ""),
             ("music", "音樂（圖示）", ""),
             ("clip", "剪貼簿（圖示）", ""),
@@ -386,6 +387,7 @@ namespace IslandBar
                 case "chat":
                     return new Item { id = id, glyph = "", text = "", tip = "對話", click = () => ((App)Application.Current).OpenAssistant() };
                 // 動態島上排分頁的捷徑（只有圖示）：工作列模式也能到每一頁
+                case "home": return new Item { id = id, glyph = "\uE80F", text = "", tab = "home", tip = "首頁小工具" };
                 case "calendar": return new Item { id = id, glyph = "", text = "", tab = "calendar", tip = "日曆與提醒" };
                 case "music": return new Item { id = id, glyph = "", text = "", tab = "media", tip = "音樂" };
                 case "clip": return new Item { id = id, glyph = "", text = "", tab = "clip", tip = "剪貼簿" };

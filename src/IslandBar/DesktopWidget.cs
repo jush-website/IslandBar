@@ -442,7 +442,7 @@ namespace IslandBar
                 {
                     Text = day.ToString(), FontSize = 12, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
                     FontWeight = isToday ? FontWeights.Bold : FontWeights.Normal,
-                    Foreground = isToday ? Brushes.Black : date < today ? Tertiary : (date.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday ? Secondary : Ink)
+                    Foreground = isToday ? (_cfg.Style == "theme" ? DarkUi.OnAccent : Brushes.Black) : date < today ? Tertiary : (date.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday ? Secondary : Ink)
                 };
                 cell.Children.Add(num);
                 if (busy.Contains(date) && !isToday)

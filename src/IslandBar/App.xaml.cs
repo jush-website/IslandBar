@@ -255,6 +255,21 @@ namespace IslandBar
             tools.DropDownItems.Add(summary);
             tools.DropDownItems.Add(translate);
             tools.DropDownItems.Add(ocr);
+            var snipItem = new Forms.ToolStripMenuItem("截圖工具列");
+            snipItem.Click += (s, e) => _window?.StartSnip();
+            tools.DropDownItems.Add(snipItem);
+            var colorItem = new Forms.ToolStripMenuItem("取色器");
+            colorItem.Click += (s, e) => _window?.StartColorPicker();
+            tools.DropDownItems.Add(colorItem);
+            var termItem = new Forms.ToolStripMenuItem("終端機複製");
+            termItem.Click += (s, e) => _window?.StartTerminalCopy();
+            tools.DropDownItems.Add(termItem);
+            menu.Opening += (s, e) =>
+            {
+                snipItem.Text = "截圖工具列（搜尋、翻譯、複製）" + Hk(_settings.SnipHotkey);
+                colorItem.Text = "取色器" + Hk(_settings.ColorPickHotkey);
+                termItem.Text = "終端機複製（勾選段落）" + Hk(_settings.TerminalCopyHotkey);
+            };
             var record = new Forms.ToolStripMenuItem("螢幕錄影");
             record.Click += (s, e) => _window?.ToggleRecording();
             tools.DropDownItems.Add(record);

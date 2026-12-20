@@ -968,7 +968,7 @@ namespace IslandBar
             PageWeather.Visibility = TabWeather.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
             PageShelf.Visibility = TabShelf.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
             if (TabShelf.IsChecked == true) BuildShelfList();
-            SetPageExtra(TabWeather.IsChecked == true ? WeatherPageExtra : 0);
+            SetPageExtra(TabWeather.IsChecked == true ? WeatherPageExtra : TabHome.IsChecked == true ? HomePageExtra : 0);
             if (TabWeather.IsChecked == true) OnWeatherTabShown();
             if (TabClip.IsChecked == true) BuildClipList();
             if (TabStats.IsChecked == true) UpdateSysView();

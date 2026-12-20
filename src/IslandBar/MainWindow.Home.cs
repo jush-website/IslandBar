@@ -21,6 +21,8 @@ namespace IslandBar
     {
         public const int HomeCols = 4, HomeRows = 2;
         private const double HomeGap = 8;
+        /// <summary>首頁比一般分頁高一點（2 排小工具才放得下按鈕）</summary>
+        private const double HomePageExtra = 44;
 
         /// <summary>可以放的小工具：id、名稱、圖示、說明、可以用的大小（第一個是預設）</summary>
         public static readonly (string id, string name, string glyph, string desc, string sizes)[] HomeCatalog =
@@ -276,21 +278,31 @@ namespace IslandBar
 
             if (_homeEditing)
             {
-                card.Opacity = 0.55;
-                card.IsHitTestVisible = false;
+                // 編輯時不顯示內容：中間放圖示＋名稱＋大小，下面一排按鈕
+                card.Child = null;
+                card.SetResourceReference(Border.BackgroundProperty, "Ink14");
+                card.BorderThickness = new Thickness(1);
+                card.SetResourceReference(Border.BorderBrushProperty, "Ink26");
                 var cat = HomeCatalog.First(c => c.id == w.Type);
-                var overlay = new Grid { Background = Brushes.Transparent };
-                var name = Txt(cat.name + $"　{w.W}×{w.H}", 11, "InkFF", FontWeights.SemiBold);
+                var center = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 0, 22) };
+                var cg = Glyph(cat.glyph, 15, "Accent");
+                cg.HorizontalAlignment = HorizontalAlignment.Center;
+                center.Children.Add(cg);
+                var name = Txt(cat.name, 11, "InkFF", FontWeights.SemiBold);
                 name.HorizontalAlignment = HorizontalAlignment.Center;
-                name.VerticalAlignment = VerticalAlignment.Center;
-                overlay.Children.Add(name);
-                var tools = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 4, 4, 0) };
+                name.Margin = new Thickness(0, 3, 0, 0);
+                center.Children.Add(name);
+                var size = Txt($"{w.W}×{w.H}", 9.5, "Tertiary");
+                size.HorizontalAlignment = HorizontalAlignment.Center;
+                center.Children.Add(size);
+                host.Children.Add(center);
+                var tools = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 0, 6) };
                 var list = HomeLayout;
                 var sizes = cat.sizes.Split(',');
                 if (index > 0) tools.Children.Add(MiniButton("\uE76B", "往前移", () => { int i = list.IndexOf(w); if (i > 0) { list.RemoveAt(i); list.Insert(i - 1, w); SaveHome(); BuildHome(); } }));
                 if (index < list.Count - 1) tools.Children.Add(MiniButton("\uE76C", "往後移", () => { int i = list.IndexOf(w); if (i >= 0 && i < list.Count - 1) { list.RemoveAt(i); list.Insert(i + 1, w); SaveHome(); BuildHome(); } }));
                 if (sizes.Length > 1)
-                    tools.Children.Add(MiniButton("\uE740", "換大小（" + string.Join("／", sizes.Select(s => s.Replace("x", "×"))) + "）", () =>
+                    tools.Children.Add(MiniButton("\uE740", "換大小（" + string.Join("／", sizes.Select(x => x.Replace("x", "×"))) + "）", () =>
                     {
                         int at = Array.IndexOf(sizes, $"{w.W}x{w.H}");
                         var next = sizes[(at + 1) % sizes.Length].Split('x');
@@ -298,8 +310,7 @@ namespace IslandBar
                         SaveHome(); BuildHome();
                     }));
                 tools.Children.Add(MiniButton("\uE711", "移除", () => { list.Remove(w); SaveHome(); BuildHome(); }));
-                overlay.Children.Add(tools);
-                host.Children.Add(overlay);
+                host.Children.Add(tools);
             }
             return host;
         }
@@ -320,12 +331,12 @@ namespace IslandBar
         /// <summary>新增小工具的清單（蓋在格子上面）</summary>
         private FrameworkElement MakeGallery()
         {
-            var panel = new Border { CornerRadius = new CornerRadius(14), Padding = new Thickness(8), Margin = new Thickness(0, 6, 0, 0) };
+            var panel = new Border { CornerRadius = new CornerRadius(14), Padding = new Thickness(4), Margin = new Thickness(0, 6, 0, 0) };
             panel.SetResourceReference(Border.BackgroundProperty, "InkInverse");
             var inner = new Border { CornerRadius = new CornerRadius(10) };
             inner.SetResourceReference(Border.BackgroundProperty, "Ink14");
             Grid.SetRow(panel, 1);
-            var wrap = new WrapPanel { Margin = new Thickness(4) };
+            var wrap = new WrapPanel { Margin = new Thickness(2) };
             var list = HomeLayout;
             PlaceHome(list, out int used, out _);
             int free = HomeCols * HomeRows - used;
@@ -336,12 +347,12 @@ namespace IslandBar
                 bool have = list.Any(x => x.Type == c.id);
                 var sp = new StackPanel { Orientation = Orientation.Horizontal };
                 sp.Children.Add(Glyph(c.glyph, 12, "Accent"));
-                var t = Txt(c.name, 11, "InkFF");
-                t.Margin = new Thickness(6, 0, 0, 0);
+                var t = Txt(c.name, 10.5, "InkFF");
+                t.Margin = new Thickness(5, 0, 0, 0);
                 t.VerticalAlignment = VerticalAlignment.Center;
                 sp.Children.Add(t);
                 if (have) { var m = Txt(" ✓", 10, "Tertiary"); m.VerticalAlignment = VerticalAlignment.Center; sp.Children.Add(m); }
-                var b = new Border { Child = sp, Padding = new Thickness(9, 5, 9, 5), Margin = new Thickness(3), CornerRadius = new CornerRadius(8), Cursor = Cursors.Hand, Width = 128 };
+                var b = new Border { Child = sp, Padding = new Thickness(7, 5, 6, 5), Margin = new Thickness(2), CornerRadius = new CornerRadius(8), Cursor = Cursors.Hand, Width = 100 };
                 b.SetResourceReference(Border.BackgroundProperty, "Ink14");
                 b.ToolTip = c.desc + $"\n大小：{string.Join("／", c.sizes.Split(',').Select(s => s.Replace("x", "×")))}" + (need > free ? "\n（現在空位不夠，加進去會放不下；先移除或縮小別的）" : "");
                 if (need > free) b.Opacity = 0.5;
@@ -419,6 +430,7 @@ namespace IslandBar
         }
 
         private static readonly CultureInfo HomeZh = new CultureInfo("zh-TW");
+        private static readonly FontFamily WxSymbol = new FontFamily("Segoe UI Symbol");
 
         private (FrameworkElement, Action) ClockWidget(bool wide)
         {
@@ -544,17 +556,30 @@ namespace IslandBar
             var stack = new StackPanel();
             stack.Children.Add(top);
             stack.Children.Add(desc);
-            var hours = new UniformGrid { Rows = 1, Margin = new Thickness(0, 6, 0, 0) };
+            var hours = new UniformGrid { Rows = 1, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 0, 0) };
             var days = new StackPanel { Margin = new Thickness(0, 6, 0, 0) };
-            if (wide && !tall) stack.Children.Add(hours);
             if (tall) stack.Children.Add(days);
-            root.Children.Add(stack);
+            if (wide && !tall)
+            {
+                // 2×1：左邊現在、右邊接下來 4 小時
+                var g = new Grid();
+                g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                stack.VerticalAlignment = VerticalAlignment.Center;
+                g.Children.Add(stack);
+                Grid.SetColumn(hours, 1);
+                g.Children.Add(hours);
+                root.Children.Add(g);
+            }
+            else root.Children.Add(stack);
             string lastSig = null;
             return (root, () =>
             {
                 var f = _forecast;
                 if (f == null) { temp.Text = "--°"; desc.Text = string.IsNullOrEmpty(CityName) ? "還沒設定城市" : "讀取中…"; return; }
                 icon.Text = WeatherService.Glyph(f.Code, f.IsDay);
+                icon.FontFamily = WxSymbol;
+                icon.Foreground = Hex(WeatherService.GlyphColor(f.Code, f.IsDay));
                 temp.Text = $"{f.Temp:0}°";
                 var today = f.Days.FirstOrDefault();
                 desc.Text = $"{CityName} {WeatherService.Describe(f.Code)}" + (today != null && (wide || tall) ? $"・{today.Min:0}°–{today.Max:0}°" : "");
@@ -566,7 +591,7 @@ namespace IslandBar
                 {
                     var c = new StackPanel();
                     var ht = Txt(h.Time.ToString("HH"), 9.5, "Tertiary"); ht.HorizontalAlignment = HorizontalAlignment.Center;
-                    var hi = new TextBlock { Text = WeatherService.Glyph(h.Code, h.IsDay), FontSize = 12, HorizontalAlignment = HorizontalAlignment.Center };
+                    var hi = new TextBlock { Text = WeatherService.Glyph(h.Code, h.IsDay), FontSize = 12, HorizontalAlignment = HorizontalAlignment.Center, FontFamily = WxSymbol, Foreground = Hex(WeatherService.GlyphColor(h.Code, h.IsDay)) };
                     var hv = Txt($"{h.Temp:0}°", 10, "InkFF"); hv.HorizontalAlignment = HorizontalAlignment.Center;
                     c.Children.Add(ht); c.Children.Add(hi); c.Children.Add(hv);
                     hours.Children.Add(c);
@@ -579,7 +604,7 @@ namespace IslandBar
                     g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(22) });
                     g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
                     var dn = Txt(d.Date.Date == DateTime.Today ? "今天" : d.Date.ToString("ddd", HomeZh), 10.5, "Secondary");
-                    var di = new TextBlock { Text = WeatherService.Glyph(d.Code, true), FontSize = 11 };
+                    var di = new TextBlock { Text = WeatherService.Glyph(d.Code, true), FontSize = 11, FontFamily = WxSymbol, Foreground = Hex(WeatherService.GlyphColor(d.Code, true)) };
                     Grid.SetColumn(di, 1);
                     var dv = Txt($"{d.Min:0}° / {d.Max:0}°", 10.5, "InkFF");
                     dv.HorizontalAlignment = HorizontalAlignment.Right;
