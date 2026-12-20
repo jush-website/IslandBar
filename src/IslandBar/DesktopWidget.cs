@@ -258,7 +258,7 @@ namespace IslandBar
                 case "theme":
                     var c = DarkUi.Panel.Color;
                     _card.Background = new SolidColorBrush(Color.FromArgb(alpha, c.R, c.G, c.B));
-                    _card.BorderBrush = new SolidColorBrush(Color.FromArgb((byte)Math.Min(255, alpha), DarkUi.PanelBorder.Color.R, DarkUi.PanelBorder.Color.G, DarkUi.PanelBorder.Color.B));
+                    _card.BorderBrush = new SolidColorBrush(Color.FromArgb(alpha, DarkUi.PanelBorder.Color.R, DarkUi.PanelBorder.Color.G, DarkUi.PanelBorder.Color.B));
                     _card.BorderThickness = new Thickness(1);
                     break;
                 default:

@@ -186,7 +186,7 @@ namespace IslandBar
             UpdateCopyButton();
         }
 
-        private (TerminalBlock, CheckBox, Border) MakeRow(TerminalBlock b, int index)
+        private (TerminalBlock b, CheckBox cb, Border row) MakeRow(TerminalBlock b, int index)
         {
             var cb = new CheckBox { VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 2, 10, 0), Focusable = false };
             var col = new StackPanel();

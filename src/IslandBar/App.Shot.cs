@@ -870,7 +870,7 @@ namespace IslandBar
                     Save(_window.RootVisual, Path.Combine(dir, $"home-{name}.png"));
                 }
                 // 每一種小工具、每一種大小都畫一次（看有沒有出錯）
-                var all = MainWindow.HomeCatalog.SelectMany(c => c.sizes.Split(',').Select(sz => new HomeWidget(c.id, int.Parse(sz.Split('x')[0]), int.Parse(sz.Split('x')[1])))).ToList();
+                var all = IslandBar.MainWindow.HomeCatalog.SelectMany(c => c.sizes.Split(',').Select(sz => new HomeWidget(c.id, int.Parse(sz.Split('x')[0]), int.Parse(sz.Split('x')[1])))).ToList();
                 for (int i = 0; i < all.Count; i += 4)
                 {
                     _settings.HomeLayouts ??= new System.Collections.Generic.Dictionary<string, System.Collections.Generic.List<HomeWidget>>();
@@ -881,7 +881,7 @@ namespace IslandBar
                 }
                 _settings.HomeLayouts.Remove("work");
                 _window.DebugHome("daily", false, false);
-                var placed = MainWindow.PlaceHome(MainWindow.DefaultHomeLayout("daily"), out int used, out var over);
+                var placed = IslandBar.MainWindow.PlaceHome(IslandBar.MainWindow.DefaultHomeLayout("daily"), out int used, out var over);
                 log.AppendLine($"home daily placed={placed.Count} used={used} overflow={over.Count} :: " + string.Join(" ", placed.Select(p => $"{p.w.Type}@{p.row},{p.col}")));
                 _window.DebugCollapse();
                 await Task.Delay(500);
