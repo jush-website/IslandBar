@@ -121,6 +121,9 @@ namespace IslandBar
             DockPanel.SetDock(right, Dock.Right);
             var safe = Button("\uE77F", "安全貼上…", false, ShowSafePaste, "先看剪貼簿裡有什麼，去掉結尾換行再貼回終端機（不會一貼就執行）");
             right.Children.Add(safe);
+            var refresh = Button("\uE72C", "重新整理", false, Reload, "重新讀取終端機的內容（F5）");
+            refresh.Margin = new Thickness(8, 0, 0, 0);
+            right.Children.Add(refresh);
             _copyBtn = Button("\uE8C8", "複製", true, CopySelected, "Enter");
             _copyText = (TextBlock)((StackPanel)_copyBtn.Child).Children[1];
             _copyBtn.Margin = new Thickness(8, 0, 0, 0);
@@ -138,6 +141,7 @@ namespace IslandBar
         private void OnKey(object sender, KeyEventArgs e)
         {
             if (e.Key == Key.Escape) { Close(); e.Handled = true; return; }
+            if (e.Key == Key.F5) { Reload(); e.Handled = true; return; }
             if (_fullMode || _search.IsKeyboardFocusWithin) return;
             if (e.Key == Key.Enter) { CopySelected(); e.Handled = true; }
             else if (e.Key == Key.A && Keyboard.Modifiers.HasFlag(ModifierKeys.Control))
@@ -158,7 +162,9 @@ namespace IslandBar
             catch (Exception ex) { Log.Error("TerminalCopy.Reload", ex); }
             Build();
             _scroll.ScrollToEnd();
-            if (_fullMode) _full.Text = TerminalText.Unwrap(_src.Text, _unwrap);
+            if (_fullMode) { _full.Text = TerminalText.Unwrap(_src.Text, _unwrap); _full.ScrollToEnd(); }
+            _status.Text = $"已重新讀取（{DateTime.Now:HH:mm:ss}）";
+            _status.Foreground = DarkUi.AccentText;
         }
 
         // ================================================================
