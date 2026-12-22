@@ -8,6 +8,14 @@ on:
         description: '也跑語音助理自我測試（會下載模型，比較久）'
         type: boolean
         default: true
+      health:
+        description: '也跑健康檢查（記憶體、每一種檔案轉換）'
+        type: boolean
+        default: false
+      shots:
+        description: '截圖測試'
+        type: boolean
+        default: true
 
 permissions:
   contents: write
@@ -40,10 +48,21 @@ jobs:
           [IO.File]::WriteAllText((Join-Path $dir 'settings.json'), $settings, [Text.UTF8Encoding]::new($false))
           New-Item -ItemType Directory -Force shots | Out-Null
           $shots = (Resolve-Path shots).Path
+          if (-not [bool]::Parse('${{ inputs.shots }}')) { return }
           $p = Start-Process -FilePath publish\IslandBar.exe -ArgumentList '--shot', $shots -PassThru
-          if (-not $p.WaitForExit(300000)) { Stop-Process $p -Force; 'timeout' | Out-File shots\timeout.txt }
+          if (-not $p.WaitForExit(330000)) { Stop-Process $p -Force; 'timeout' | Out-File shots\timeout.txt }
           Copy-Item (Join-Path $dir 'log.txt') shots\log.txt -ErrorAction SilentlyContinue
           Get-ChildItem shots | Format-Table Name, Length
+
+      - name: Health test
+        if: ${{ inputs.health }}
+        shell: pwsh
+        run: |
+          $shots = (Resolve-Path shots).Path
+          $p = Start-Process -FilePath publish\IslandBar.exe -ArgumentList '--health-test', $shots -PassThru
+          if (-not $p.WaitForExit(900000)) { Stop-Process $p -Force; 'timeout' | Out-File shots\health-timeout.txt }
+          Copy-Item (Join-Path $env:APPDATA 'IslandBar\log.txt') shots\health-log.txt -ErrorAction SilentlyContinue
+          Get-Content shots\health.txt -ErrorAction SilentlyContinue
 
       - name: Status line chaining test
         shell: pwsh

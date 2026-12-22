@@ -149,6 +149,8 @@ namespace IslandBar.Services
             {
                 using var c = new System.Net.Sockets.TcpClient();
                 var t = c.ConnectAsync(host, port);
+                // 逾時後連線被中止會丟例外，沒人接就會記成「背景工作」錯誤：在這裡接掉
+                _ = t.ContinueWith(x => _ = x.Exception, System.Threading.Tasks.TaskContinuationOptions.OnlyOnFaulted);
                 return await Task.WhenAny(t, Task.Delay(1500)) == t && c.Connected;
             }
             catch { return false; }

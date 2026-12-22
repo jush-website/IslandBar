@@ -169,8 +169,8 @@ namespace IslandBar
             double cx = Left + ActualWidth / 2, cy = Top + ActualHeight / 2;
             Width = w;
             Height = h;
-            Left = Math.Clamp(cx - w / 2, wa.Left, wa.Right - w);
-            Top = Math.Clamp(cy - h / 2, wa.Top, wa.Bottom - h);
+            Left = Math.Clamp(cx - w / 2, wa.Left, Math.Max(wa.Left, wa.Right - w));
+            Top = Math.Clamp(cy - h / 2, wa.Top, Math.Max(wa.Top, wa.Bottom - h));
         }
 
         // ================================================================

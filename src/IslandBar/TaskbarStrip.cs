@@ -181,9 +181,15 @@ namespace IslandBar
             _quotaTick++;
             try
             {
+                // 便宜的檢查每秒做；工作列或開著的視窗真的有變才重新量（量一次要問遍工作列上每個按鈕，
+                // 以前每 3 秒就量一次，記憶體會一直慢慢增加），另外每分鐘保底量一次
+                long print = TaskbarFingerprint();
+                if (print != _lastPrint) { _lastPrint = print; _layoutCountdown = Math.Min(_layoutCountdown, 2); _measureAgain = true; }
                 if (--_layoutCountdown <= 0 && !_measuring)
                 {
-                    _layoutCountdown = 3;   // 每 3 秒重新量一次工作列（圖示變多變少、換位置）
+                    // 有變動：圖示有動畫，過 2 秒再量一次確定位置
+                    _layoutCountdown = _measureAgain ? 2 : 60;
+                    _measureAgain = false;
                     _measuring = true;
                     var s = _w.Settings;
                     string slot = s.TaskbarSlot ?? "left";
@@ -192,12 +198,46 @@ namespace IslandBar
                     {
                         _measuring = false;
                         _region = t.IsFaulted ? null : t.Result;
+                        // 沒量到（檔案總管剛重開、工作列還沒好）：幾秒後再試，不要等到下一分鐘
+                        if (_region == null || !(_region.Why ?? "").StartsWith("uia ") && !(_region.Why ?? "").StartsWith("uia（")) _layoutCountdown = Math.Min(_layoutCountdown, 5);
                         Dispatcher.BeginInvoke(new Action(Rebuild));
                     });
                 }
                 else Rebuild();
             }
             catch (Exception ex) { Log.Error("TaskbarStrip", ex); }
+        }
+
+        private long _lastPrint;
+        private bool _measureAgain;
+
+        [DllImport("user32.dll")] private static extern IntPtr GetTopWindow(IntPtr h);
+        [DllImport("user32.dll", EntryPoint = "GetWindow")] private static extern IntPtr GetNextWindow(IntPtr h, uint cmd);
+
+        /// <summary>工作列現在的樣子：工作列和系統匣的位置、有幾個會出現在工作列上的視窗。有變才需要重新量</summary>
+        internal static long TaskbarFingerprint()
+        {
+            var hash = new HashCode();
+            var tb = FindWindow("Shell_TrayWnd", null);
+            hash.Add(tb);
+            if (tb != IntPtr.Zero)
+            {
+                if (NativeMethods.GetWindowRect(tb, out var r)) { hash.Add(r.Left); hash.Add(r.Top); hash.Add(r.Right); hash.Add(r.Bottom); }
+                var tray = FindWindowEx(tb, IntPtr.Zero, "TrayNotifyWnd", null);
+                if (tray != IntPtr.Zero && NativeMethods.GetWindowRect(tray, out var t)) hash.Add(t.Left);
+            }
+            long windows = 0;
+            int guard = 0;
+            for (var h = GetTopWindow(IntPtr.Zero); h != IntPtr.Zero && guard++ < 1500; h = GetNextWindow(h, 2 /* GW_HWNDNEXT */))
+            {
+                if (!NativeMethods.IsWindowVisible(h)) continue;
+                long ex = NativeMethods.GetWindowLong(h, NativeMethods.GWL_EXSTYLE);
+                bool appWindow = (ex & 0x00040000 /* WS_EX_APPWINDOW */) != 0;
+                if (!appWindow && ((ex & NativeMethods.WS_EX_TOOLWINDOW) != 0 || GetNextWindow(h, 4 /* GW_OWNER */) != IntPtr.Zero)) continue;
+                windows += h.ToInt64() * 31 + 7;   // 相加：疊放順序變了不算變
+            }
+            hash.Add(windows);
+            return hash.ToHashCode();
         }
 
         private string _lastSig = "";
@@ -238,7 +278,7 @@ namespace IslandBar
             int x;
             string slot = _w.Settings.TaskbarSlot ?? "left";
             if (slot == "right") x = r.Right - wPx;                          // 貼著系統匣
-            else if (slot == "custom") x = Math.Clamp(r.Left, r.Left, r.Right - wPx);
+            else if (slot == "custom") x = r.Left;
             else x = r.Left;                                                 // 貼著工作列左邊
             Width = wantDip;
             Height = r.Height / scale;
@@ -751,7 +791,7 @@ namespace IslandBar
         }
 
         /// <summary>算出可以放的範圍（實體像素）</summary>
-        public static Region MeasureTaskbar(string slot, double customPos)
+        public static Region MeasureTaskbar(string slot, double customPos, bool cached = true)
         {
             IntPtr old = IntPtr.Zero;
             try { old = NativeMethods.SetThreadDpiAwarenessContext((IntPtr)(-4)); } catch { }
@@ -773,12 +813,27 @@ namespace IslandBar
                 try
                 {
                     var root = AutomationElement.FromHandle(tb);
-                    var buttons = root.FindAll(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Button));
+                    var cond = new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Button);
+                    AutomationElementCollection buttons;
+                    if (cached)
+                    {
+                        // 位置和名稱一次帶回來、不留住每個按鈕的連線：省記憶體也快很多
+                        var req = new CacheRequest { AutomationElementMode = AutomationElementMode.None, TreeScope = TreeScope.Element };
+                        req.Add(AutomationElement.BoundingRectangleProperty);
+                        req.Add(AutomationElement.AutomationIdProperty);
+                        using (req.Activate()) buttons = root.FindAll(TreeScope.Descendants, cond);
+                    }
+                    else buttons = root.FindAll(TreeScope.Descendants, cond);
                     foreach (AutomationElement b in buttons)
                     {
                         System.Windows.Rect rc;
                         string aid;
-                        try { rc = b.Current.BoundingRectangle; aid = b.Current.AutomationId ?? ""; } catch { continue; }
+                        try
+                        {
+                            var info = cached ? b.Cached : b.Current;
+                            rc = info.BoundingRectangle; aid = info.AutomationId ?? "";
+                        }
+                        catch { continue; }
                         if (rc.IsEmpty || rc.Width < 4) continue;
                         if (rc.Left >= trayLeft - 2) continue;   // 系統匣裡的
                         if (aid == "WidgetsButton") { widgetsRight = Math.Max(widgetsRight, (int)rc.Right); continue; }

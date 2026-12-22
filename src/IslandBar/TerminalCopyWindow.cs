@@ -152,14 +152,34 @@ namespace IslandBar
             }
         }
 
-        private void Reload()
+        private bool _reloading;
+
+        private async void Reload()
         {
+            if (_reloading) return;
+            _reloading = true;
+            _status.Text = "讀取中…";
+            _status.Foreground = DarkUi.Dim;
+            bool ok = false;
             try
             {
-                var r = TerminalText.Read(_src.Hwnd);
-                if (!string.IsNullOrWhiteSpace(r.Text)) { _src.Text = r.Text; _src.Columns = r.Columns; }
+                // 在背景讀：終端機很忙或內容很長時，視窗不會卡住
+                var read = System.Threading.Tasks.Task.Run(() => TerminalText.Read(_src.Hwnd));
+                if (await System.Threading.Tasks.Task.WhenAny(read, System.Threading.Tasks.Task.Delay(8000)) == read)
+                {
+                    var r = await read;
+                    if (!string.IsNullOrWhiteSpace(r.Text)) { _src.Text = r.Text; _src.Columns = r.Columns; ok = true; }
+                }
+                else _ = read.ContinueWith(x => _ = x.Exception, System.Threading.Tasks.TaskContinuationOptions.OnlyOnFaulted);
             }
             catch (Exception ex) { Log.Error("TerminalCopy.Reload", ex); }
+            finally { _reloading = false; }
+            if (!ok)
+            {
+                _status.Text = "讀不到終端機的新內容（可能已經關掉或正在忙），下面還是上一次的";
+                _status.Foreground = DarkUi.Warn;
+                return;
+            }
             Build();
             _scroll.ScrollToEnd();
             if (_fullMode) { _full.Text = TerminalText.Unwrap(_src.Text, _unwrap); _full.ScrollToEnd(); }
@@ -176,11 +196,21 @@ namespace IslandBar
             _blocks = TerminalText.Split(_src.Text);
             _rows.Clear();
             _list.Children.Clear();
-            int idx = 0;
-            foreach (var b in _blocks)
+            // 內容很長時先畫最近的，舊的按「顯示更早的」或搜尋時才畫（一次畫幾千塊會卡好幾秒）
+            _blocks.RemoveAll(b => b.IsPreamble && b.Output.Count == 0);
+            _older = Math.Max(0, _blocks.Count - MaxFirst);
+            _olderBtn = null;
+            if (_older > 0)
             {
-                if (b.IsPreamble && b.Output.Count == 0) continue;
-                var row = MakeRow(b, idx++);
+                _olderBtn = Button("\uE70E", "", false, () => ShowOlder(MaxFirst));
+                _olderBtn.HorizontalAlignment = HorizontalAlignment.Center;
+                _olderBtn.Margin = new Thickness(0, 0, 0, 8);
+                _list.Children.Add(_olderBtn);
+                UpdateOlderButton();
+            }
+            for (int i = _older; i < _blocks.Count; i++)
+            {
+                var row = MakeRow(_blocks[i]);
                 _list.Children.Add(row.row);
                 _rows.Add(row);
             }
@@ -192,7 +222,35 @@ namespace IslandBar
             UpdateCopyButton();
         }
 
-        private (TerminalBlock b, CheckBox cb, Border row) MakeRow(TerminalBlock b, int index)
+        private const int MaxFirst = 150;
+        private int _older;            // 前面還有幾塊沒畫
+        private Border _olderBtn;
+
+        private void UpdateOlderButton()
+        {
+            if (_olderBtn == null) return;
+            ((TextBlock)((StackPanel)_olderBtn.Child).Children[1]).Text = $"顯示更早的內容（還有 {_older} 塊）";
+            _olderBtn.Visibility = _older > 0 ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        /// <summary>把更早的區塊畫出來，插在最前面</summary>
+        private void ShowOlder(int count)
+        {
+            int from = Math.Max(0, _older - count);
+            var add = new List<(TerminalBlock b, CheckBox cb, Border row)>();
+            for (int i = from; i < _older; i++) add.Add(MakeRow(_blocks[i]));
+            _older = from;
+            for (int i = 0; i < add.Count; i++) _list.Children.Insert(1 + i, add[i].row);
+            _rows.InsertRange(0, add);
+            if (_lastClicked >= 0) _lastClicked += add.Count;
+            UpdateOlderButton();
+            Filter();
+        }
+
+        private static bool Matches(TerminalBlock b, string q) =>
+            b.PromptLine.Contains(q, StringComparison.OrdinalIgnoreCase) || b.Output.Any(o => o.Replace("\u0001", "").Contains(q, StringComparison.OrdinalIgnoreCase));
+
+        private (TerminalBlock b, CheckBox cb, Border row) MakeRow(TerminalBlock b)
         {
             var cb = new CheckBox { VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 2, 10, 0), Focusable = false };
             var col = new StackPanel();
@@ -206,7 +264,7 @@ namespace IslandBar
             else col.Children.Add(new TextBlock { Text = "（第一個指令之前的內容）", Foreground = DarkUi.Dim, FontSize = 11.5 });
 
             var outLines = b.Output.Select(o => TerminalText.Unwrap(o, true)).ToList();
-            const int preview = 8;
+            const int preview = 8, MaxExpand = 400;
             TextBlock outText = null;
             if (outLines.Count > 0)
             {
@@ -226,7 +284,8 @@ namespace IslandBar
                     {
                         e.Handled = true;
                         open = !open;
-                        outText.Text = string.Join("\n", open ? outLines : outLines.Take(preview));
+                        outText.Text = string.Join("\n", outLines.Take(open ? MaxExpand : preview)) +
+                            (open && outLines.Count > MaxExpand ? $"\n…（太長，這裡只顯示前 {MaxExpand} 行；複製還是會複製全部 {outLines.Count} 行）" : "");
                         more.Text = open ? "收起" : $"展開（還有 {outLines.Count - preview} 行）";
                     };
                     col.Children.Add(more);
@@ -258,6 +317,7 @@ namespace IslandBar
             row.MouseLeave += (s, e) => { row.Background = DarkUi.Panel; quick.Visibility = Visibility.Hidden; };
             row.MouseLeftButtonUp += (s, e) =>
             {
+                int index = _rows.FindIndex(x => x.row == row);
                 if (e.OriginalSource is DependencyObject d && IsInside<CheckBox>(d)) { _lastClicked = index; return; }
                 bool shift = Keyboard.Modifiers.HasFlag(ModifierKeys.Shift);
                 if (shift && _lastClicked >= 0)
@@ -281,9 +341,15 @@ namespace IslandBar
         private void Filter()
         {
             string q = _search.Text.Trim();
+            // 要找的字在還沒畫的舊區塊裡：先畫到那裡
+            if (q.Length > 0 && _older > 0)
+            {
+                int first = _blocks.FindIndex(0, _older, b => Matches(b, q));
+                if (first >= 0) { ShowOlder(_older - first); return; }
+            }
             foreach (var r in _rows)
             {
-                bool show = q.Length == 0 || r.b.PromptLine.Contains(q, StringComparison.OrdinalIgnoreCase) || r.b.Output.Any(o => o.Replace("\u0001", "").Contains(q, StringComparison.OrdinalIgnoreCase));
+                bool show = q.Length == 0 || Matches(r.b, q);
                 r.row.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
             }
             if (q.Length > 0)

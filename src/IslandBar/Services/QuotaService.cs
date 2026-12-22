@@ -90,7 +90,9 @@ namespace IslandBar.Services
         })
         { Timeout = TimeSpan.FromSeconds(5) };
 
-        private static readonly TimeSpan ClaudeInterval = TimeSpan.FromSeconds(60);
+        private static readonly TimeSpan ClaudeInterval = TimeSpan.FromMinutes(3);   // 每分鐘查會被擋（429），反而更久沒更新
+        /// <summary>超過這麼久沒更新才標成「舊資料」</summary>
+        private static readonly TimeSpan ClaudeStaleAfter = TimeSpan.FromMinutes(12);
         private const string ClaudeTemporaryProblem = "即時端點暫時無法更新，保留最後一次成功資料。";
         private const string ClaudeLoginHint = "找不到有效的 Claude Code 登入：請點「重新登入」。如果已經登入還是出現，請在系統匣開啟記錄檔，把「Claude 憑證搜尋」那一行傳給我。";
 
@@ -915,7 +917,7 @@ namespace IslandBar.Services
             if (recent != null && age < ClaudeInterval) return recent;
             // Claude Code 狀態列送來的額度（不需要讀憑證）：比較新就用它
             var fromStatusLine = ReadClaudeStatusLine();
-            if (recent != null && DateTime.UtcNow < _claudeNextFetch) return NewerClaude(fromStatusLine, CopyClaude(recent, true, _claudeProblem));
+            if (recent != null && DateTime.UtcNow < _claudeNextFetch) return NewerClaude(fromStatusLine, age > ClaudeStaleAfter || _claudeAuthFailed ? CopyClaude(recent, true, _claudeProblem) : recent);
 
             if (DateTime.UtcNow >= _claudeNextFetch)
             {
@@ -950,7 +952,7 @@ namespace IslandBar.Services
             }
 
             if (fromStatusLine != null && (recent?.UpdatedAt == null || fromStatusLine.UpdatedAt > recent.UpdatedAt)) return fromStatusLine;
-            if (recent != null) return CopyClaude(recent, age > ClaudeInterval, _claudeProblem);
+            if (recent != null) return age > ClaudeStaleAfter || _claudeAuthFailed ? CopyClaude(recent, true, _claudeProblem) : recent;
 
             // 最後退回 Claude Code 自己的 usage-cache.json
             try

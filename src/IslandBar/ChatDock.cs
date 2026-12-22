@@ -224,8 +224,8 @@ namespace IslandBar
             // 對齊到整數像素：透明視窗放在半個像素上，整個畫面都會糊掉
             double dpi = 1;
             try { dpi = VisualTreeHelper.GetDpi(this).DpiScaleX; } catch { }
-            Left = Math.Round(Math.Clamp(left, wa.Left, wa.Right - w) * dpi) / dpi;
-            Top = Math.Round(Math.Clamp(top, wa.Top, wa.Bottom - h) * dpi) / dpi;
+            Left = Math.Round(Math.Clamp(left, wa.Left, Math.Max(wa.Left, wa.Right - w)) * dpi) / dpi;
+            Top = Math.Round(Math.Clamp(top, wa.Top, Math.Max(wa.Top, wa.Bottom - h)) * dpi) / dpi;
         }
     }
 }

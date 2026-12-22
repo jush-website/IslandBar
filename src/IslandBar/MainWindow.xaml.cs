@@ -369,7 +369,7 @@ namespace IslandBar
                 if (IsSide)
                 {
                     double half = (128 + _pageExtra / 2) * sc; // 展開面板高度的一半，避免超出螢幕
-                    double cy = Math.Clamp(along * sh, half, sh - half);
+                    double cy = half * 2 >= sh ? sh / 2 : Math.Clamp(along * sh, half, sh - half);   // 螢幕比面板小（手機遠端桌面）：置中
                     Top = my + cy - Height / 2;
                     bool left = _settings.Position == IslandPosition.Left;
                     Left = mx + (left ? off : sw - Width - off);
@@ -381,7 +381,7 @@ namespace IslandBar
                 else
                 {
                     double half = (245 + QuotaSideWidth) * sc; // 展開面板（含左邊額度欄）不要超出螢幕
-                    double cx = Math.Clamp(along * sw, half, sw - half);
+                    double cx = half * 2 >= sw ? sw / 2 : Math.Clamp(along * sw, half, sw - half);
                     Left = mx + cx - Width / 2;
                     Top = my + off;
                     Island.HorizontalAlignment = HorizontalAlignment.Center;
@@ -1251,7 +1251,10 @@ namespace IslandBar
                 if (ShellOverlayClasses.Contains(cls)) return UnderneathCheck(cls, out why);
                 NativeMethods.GetWindowThreadProcessId(fg, out uint pid);
                 if (pid == (uint)Environment.ProcessId) return UnderneathCheck("IslandBar 的視窗", out why);
-                why = cls + " / " + FsProcessName(pid);
+                string proc = FsProcessName(pid);
+                why = cls + " / " + proc;
+                // Windows 截圖的時候會蓋滿整個螢幕，但不是全螢幕程式：看底下的程式
+                if (IsSnipTool(proc)) return UnderneathCheck(why, out why);
 
                 // 先看前景視窗在哪個螢幕：不是動態島的螢幕就不用藏
                 IntPtr mon = NativeMethods.MonitorFromWindow(fg, NativeMethods.MONITOR_DEFAULTTONEAREST);
@@ -1300,6 +1303,9 @@ namespace IslandBar
         }
 
         /// <summary>前景是系統畫面或自己的視窗時：看動態島那個螢幕最上面的程式視窗；找不到就維持原狀（null）</summary>
+        private static bool IsSnipTool(string proc) =>
+            proc != null && (proc.Equals("SnippingTool", StringComparison.OrdinalIgnoreCase) || proc.Equals("ScreenClippingHost", StringComparison.OrdinalIgnoreCase));
+
         private bool? UnderneathCheck(string fgDesc, out string why)
         {
             var mon = IslandMonitorHandle();
@@ -1334,7 +1340,9 @@ namespace IslandBar
                 if (cls is "Progman" or "WorkerW" or "Shell_TrayWnd" or "Shell_SecondaryTrayWnd" || ShellOverlayClasses.Contains(cls)) continue;
                 if (!NativeMethods.GetWindowRect(h, out var r) || r.Right - r.Left < 50 || r.Bottom - r.Top < 50) continue;
                 if (NativeMethods.MonitorFromWindow(h, NativeMethods.MONITOR_DEFAULTTONEAREST) != mon) continue;
-                desc = cls + " / " + FsProcessName(pid);
+                string proc = FsProcessName(pid);
+                if (IsSnipTool(proc)) continue;
+                desc = cls + " / " + proc;
                 return h;
             }
             return IntPtr.Zero;

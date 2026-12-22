@@ -117,6 +117,8 @@ namespace IslandBar
             CreateTrayIcon();
             int shotIdx = Array.IndexOf(e.Args, "--shot");
             if (shotIdx >= 0 && shotIdx + 1 < e.Args.Length) RunShots(e.Args[shotIdx + 1]);
+            int hIdx = Array.IndexOf(e.Args, "--health-test");
+            if (hIdx >= 0 && hIdx + 1 < e.Args.Length) RunHealthTest(e.Args[hIdx + 1]);
             int atIdx = Array.IndexOf(e.Args, "--assistant-test");
             if (atIdx >= 0 && atIdx + 1 < e.Args.Length) RunAssistantTest(e.Args[atIdx + 1]);
             _settings.MigrateWidgets();
