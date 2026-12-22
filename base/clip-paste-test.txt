@@ -1,0 +1,2 @@
+notepad window: 1835390
+paste sent=True; notepad now contains: 'IslandBar 貼上測試 123'; pasted=True

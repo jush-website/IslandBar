@@ -1,0 +1,8 @@
+off compact: window DIP 0,482 672x368; rect px 0,482 672x368; visualDpi 1 device 1; island at 0,104.8 size 30x198; text Ideal; fab Visible 1,337,0,0
+off expanded: window DIP 0,482 672x368; rect px 0,482 672x368; visualDpi 1 device 1; island at 0,81.6 size 652x256; text Ideal; fab Visible 312,366,0,0
+on compact: window DIP 0,481.6 672x368; rect px 0,482 672x368; visualDpi 0.8 device 1; island at 0,105 size 30x197.5; text Display; fab Visible 0.9999999999999964,336.74999999999994,0,0
+on expanded: window DIP 0,481.6 672x368; rect px 0,482 672x368; visualDpi 0.8 device 1; island at 0,82 size 652.5x256.25; text Display; fab Visible 312.24999999999994,366.74999999999994,0,0
+100 compact: window DIP 0,410 840x460; rect px 0,410 840x460; visualDpi 1 device 1; island at 0,131 size 30x198; text Display; fab Visible 1,337,0,0
+idle CPU over 20 s: 0.59% of all 4 cores (469 ms CPU)
+widget off: 600,40 324x489 dpi 1
+widget on: 600,40 323.75x488.75 dpi 0.8

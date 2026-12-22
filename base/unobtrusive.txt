@@ -1,0 +1,7 @@
+away: mode=Compact clickThrough=False (expect Compact, True)
+after quick swipe: mode=Compact (expect Compact)
+after parking 1s: mode=Expanded clickThrough=False (expect Expanded, False)
+outside click: mode=Expanded (expect Compact)
+away again: clickThrough=False (expect True)
+on chat button 0.15s: clickThrough=False (expect False)
+on chat button 1.15s: mode=Expanded (expect Compact)
