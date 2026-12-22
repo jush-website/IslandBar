@@ -971,6 +971,29 @@ namespace IslandBar
                 log.AppendLine("desktop widgets ok");
             }
             catch (Exception ex) { log.AppendLine("widget ERROR " + ex); }
+            // 圖片轉 PDF（PDFsharp 讀 MemoryStream 的問題）
+            try
+            {
+                string tmp = Path.Combine(Path.GetTempPath(), "ib-pdf-test");
+                Directory.CreateDirectory(tmp);
+                var bmp = new System.Windows.Media.Imaging.RenderTargetBitmap(320, 200, 96, 96, System.Windows.Media.PixelFormats.Pbgra32);
+                var dv = new System.Windows.Media.DrawingVisual();
+                using (var dc = dv.RenderOpen()) dc.DrawRectangle(System.Windows.Media.Brushes.Teal, null, new Rect(0, 0, 320, 200));
+                bmp.Render(dv);
+                var files = new System.Collections.Generic.List<string>();
+                for (int i = 0; i < 2; i++)
+                {
+                    string jp = Path.Combine(tmp, $"test{i}.jpg");
+                    var enc = new System.Windows.Media.Imaging.JpegBitmapEncoder();
+                    enc.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bmp));
+                    using (var fs = File.Create(jp)) enc.Save(fs);
+                    files.Add(jp);
+                }
+                var r1 = await IslandBar.Conversion.ImageOps.ToPdf(files.Take(1).ToList(), null);
+                var r2 = await IslandBar.Conversion.ImageOps.ToPdf(files, null);
+                log.AppendLine($"image->pdf ok: {Path.GetFileName(r1.OutputPath)} {new FileInfo(r1.OutputPath).Length}B / {Path.GetFileName(r2.OutputPath)} {new FileInfo(r2.OutputPath).Length}B");
+            }
+            catch (Exception ex) { log.AppendLine("image->pdf ERROR " + ex.GetType().Name + ": " + ex.Message); }
             File.WriteAllText(Path.Combine(dir, "tools.txt"), log.ToString());
         }
 

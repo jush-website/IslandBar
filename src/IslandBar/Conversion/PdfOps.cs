@@ -302,7 +302,9 @@ namespace IslandBar.Conversion
                 page.Width = XUnit.FromPoint(w);
                 page.Height = XUnit.FromPoint(h);
                 using var gfx = XGraphics.FromPdfPage(page);
-                using var ms = new MemoryStream(jpeg);
+                // PDFsharp 6 會直接讀 MemoryStream 內部的 buffer（GetBuffer），
+                // 一定要用 publiclyVisible: true 建立，不然會丟 UnauthorizedAccessException
+                using var ms = new MemoryStream(jpeg, 0, jpeg.Length, writable: false, publiclyVisible: true);
                 using var img = XImage.FromStream(ms);
                 gfx.DrawImage(img, 0, 0, w, h);
             }
