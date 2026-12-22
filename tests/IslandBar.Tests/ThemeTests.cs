@@ -58,6 +58,17 @@ namespace IslandBar.Tests
         }
 
         [Fact]
+        public void 自己挑的字色只在看不到時才調()
+        {
+            var navy = Color.FromRgb(0x14, 0x2A, 0x3F);
+            Color cream = Color.FromRgb(0xF4, 0xEF, 0xE6), black = Color.FromRgb(0x0E, 0x0E, 0x10);
+            Assert.Equal(navy, UiTheme.CustomInk(navy, cream));        // 看得到：完全照使用者的
+            var fixedInk = UiTheme.CustomInk(navy, black);             // 換成深色風格：原本幾乎看不到
+            Assert.True(UiTheme.ContrastRatio(fixedInk, black) >= 4.5);
+            Assert.True(fixedInk.B > fixedInk.R);                      // 還是偏藍
+        }
+
+        [Fact]
         public void 半透明疊在底色上()
         {
             Assert.InRange(UiTheme.Over(Color.FromArgb(128, 0, 0, 0), Colors.White).R, 126, 128);

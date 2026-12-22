@@ -8,7 +8,8 @@ $old = Join-Path $t 'IslandBar-Setup-1.16.65.msi'
 
 foreach ($v in '1.16.66', '1.16.67') {
     & dotnet @common '-p:PublishSingleFile=false' "-p:Version=$v" -o "$t\files$v" 2>&1 | Out-File "msi-publish-$v.log" -Encoding utf8
-    & dotnet build installer/IslandBar.Installer.wixproj -c Release "-p:ProductVersion=$v" "-p:PublishDir=$t\files$v\" -o "$t\msi$v" 2>&1 | Out-File "msi-$v.log" -Encoding utf8
+    # --no-incremental：只換版本號時增量編譯會以為沒變，直接拿上一個安裝檔來用
+    & dotnet build installer/IslandBar.Installer.wixproj --no-incremental -c Release "-p:ProductVersion=$v" "-p:PublishDir=$t\files$v\" -o "$t\msi$v" 2>&1 | Out-File "msi-$v.log" -Encoding utf8
     $m = Get-ChildItem "$t\msi$v" -Filter *.msi -ErrorAction SilentlyContinue | Select-Object -First 1
     if (-not $m) { Out "做安裝檔失敗 $v"; Out ((Select-String "msi-$v.log" -Pattern 'error' | Select-Object -First 12 | ForEach-Object { $_.Line.Trim() }) -join "`n"); return }
     Copy-Item $m.FullName "$t\IslandBar-Setup-$v.msi"

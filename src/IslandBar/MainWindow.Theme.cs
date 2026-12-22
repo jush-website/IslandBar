@@ -66,7 +66,8 @@ namespace IslandBar
                 _islandBg = bg;
                 _ink = Lum(bg) > 0.55 ? Color.FromRgb(0x1D, 0x1D, 0x1F) : Colors.White;
             }
-            if (ColorPicker.TryParse(st?.IslandTextColor, out var tc)) _ink = tc;
+            // 底色調得很透明時，字其實是疊在桌布上，那個顏色一定是使用者看著挑的，不要動它
+            if (ColorPicker.TryParse(st?.IslandTextColor, out var tc)) _ink = st.BackgroundOpacity >= 0.7 ? UiTheme.CustomInk(tc, _islandBg) : tc;
 
             // 強調色：看動態島的底是深是淺選對應的版本（淺底用深一點的，字才看得清楚）
             bool lightBg = Lum(_islandBg) > 0.55;

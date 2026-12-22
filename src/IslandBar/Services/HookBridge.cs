@@ -29,7 +29,7 @@ namespace IslandBar.Services
         private static string PipeName => "IslandBar_Hook_" + Environment.UserName;
 
         /// <summary>狀態列指令存下額度的地方（動態島從這裡讀）。放在這個類別，狀態列執行時才不用載入額度查詢那一整套</summary>
-        public static string StatusLineFile { get; } =
+        public static string StatusLineFile { get; internal set; } =
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "IslandBar", "claude-statusline.json");
 
         // ---------------- 短命的 --hook 程式 ----------------
@@ -209,6 +209,11 @@ namespace IslandBar.Services
                 wrapped["command"] = StatusLineCommand + " --chain";
                 root["statusLine"] = wrapped;
                 Log.Write("StatusLine: 接在原本的狀態列前面（原本的設定存在 " + ChainFile + "）");
+            }
+            else if (!string.IsNullOrEmpty(existing) && File.Exists(ChainFile))
+            {
+                // 已經接手過：只更新程式的路徑，後面接的那個狀態列要留著
+                root["statusLine"]["command"] = StatusLineCommand + " --chain";
             }
             else
             {

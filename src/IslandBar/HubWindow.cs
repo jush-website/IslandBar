@@ -272,7 +272,7 @@ namespace IslandBar
                 string label = await _a.Brain.DescribeAsync(default);
                 _brainText.Text = label;
                 bool ok = !label.Contains("找不到") && !label.Contains("沒有") && !label.Contains("關閉");
-                _brainDot.Background = ok ? Glass.AccentFill : Glass.Warn;
+                _brainDot.Background = ok ? Glass.AccentFill : Glass.WarnFill;
             }
             catch { _brainText.Text = "—"; }
         }

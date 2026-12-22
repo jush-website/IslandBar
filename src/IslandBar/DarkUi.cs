@@ -38,7 +38,10 @@ namespace IslandBar
         public static readonly SolidColorBrush OnAccent = M(0x0E, 0x0E, 0x10);
         public static readonly SolidColorBrush AccentSoft = M(0x14, 0x2A, 0x28);
         public static readonly SolidColorBrush UserBubble = M(0x17, 0x4E, 0x48);
+        /// <summary>警告的字（淺色風格會深一點才看得清楚）</summary>
         public static readonly SolidColorBrush Warn = M(0xFF, 0xB0, 0x40);
+        /// <summary>警告色的圖示、圓點、長條：不是字，維持亮一點的橘色</summary>
+        public static readonly SolidColorBrush WarnFill = M(0xFF, 0xB0, 0x40);
         public static readonly SolidColorBrush Good = M(0x30, 0xD1, 0x58);
         public static readonly SolidColorBrush Bad = M(0xFF, 0x6B, 0x6B);
         public static readonly SolidColorBrush Track = M(0x2A, 0x2A, 0x2F);

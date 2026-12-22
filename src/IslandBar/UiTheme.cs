@@ -161,6 +161,7 @@ namespace IslandBar
             Set(DarkUi.AccentSoft, Color.FromArgb(p.Dark ? (byte)0x33 : (byte)0x26, accent.R, accent.G, accent.B));
             Color solidBase = Color.FromRgb(p.Bg.R, p.Bg.G, p.Bg.B);
             Set(DarkUi.UserBubble, p.Dark ? Mix(solidBase, accent, 0.32) : Mix(Colors.White, accent, 0.22));
+            Set(DarkUi.WarnFill, p.Dark ? Color.FromRgb(0xFF, 0xB0, 0x40) : Color.FromRgb(0xD9, 0x7A, 0x1A));
             Set(DarkUi.Warn, Readable(p.Dark ? Color.FromRgb(0xFF, 0xB0, 0x40) : Color.FromRgb(0xD9, 0x7A, 0x1A), TextContrast, on));
             Set(DarkUi.Good, Readable(p.Dark ? Color.FromRgb(0x30, 0xD1, 0x58) : Color.FromRgb(0x1F, 0x9D, 0x45), TextContrast, on));
             Set(DarkUi.Bad, Readable(p.Dark ? Color.FromRgb(0xFF, 0x6B, 0x6B) : Color.FromRgb(0xD6, 0x3E, 0x3E), TextContrast, on));
@@ -214,6 +215,12 @@ namespace IslandBar
             }
             return toward;
         }
+
+        /// <summary>
+        /// 使用者自己挑的字色：看得出來就完全照他的；在現在的底色上幾乎看不到時（例如挑了深藍字，後來把風格換成深色）
+        /// 才調到看得清楚，換回原本的風格又會是他挑的那個顏色。
+        /// </summary>
+        public static Color CustomInk(Color picked, Color bg) => ContrastRatio(picked, bg) < 3 ? Readable(picked, TextContrast, bg) : picked;
 
         /// <summary>半透明的顏色疊在底色上，看起來是什麼顏色</summary>
         public static Color Over(Color c, Color under) => Mix(Color.FromRgb(under.R, under.G, under.B), Color.FromRgb(c.R, c.G, c.B), c.A / 255.0);
