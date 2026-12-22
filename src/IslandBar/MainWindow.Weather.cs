@@ -47,9 +47,16 @@ namespace IslandBar
 
         private void ApplyForecast(Forecast f)
         {
+            PaintForecast(f);
+            RaiseDataChanged("weather");
+        }
+
+        /// <summary>只畫，不通知別人（換動態島顏色時也會重畫一次）</summary>
+        private void PaintForecast(Forecast f)
+        {
             WxCity.Text = _settings.City;
             WxGlyph.Text = WeatherService.Glyph(f.Code, f.IsDay);
-            WxGlyph.Foreground = Hex(WeatherService.GlyphColor(f.Code, f.IsDay));
+            WxGlyph.Foreground = ClearBrush(WeatherService.GlyphColor(f.Code, f.IsDay), IconContrast);
             WxTemp.Text = $"{f.Temp:0}°";
             var today = f.Days.FirstOrDefault();
             WxDesc.Text = WeatherService.Describe(f.Code) + (today != null ? $" · {today.Min:0}°~{today.Max:0}°" : "");
@@ -60,7 +67,7 @@ namespace IslandBar
             if (f.Aqi.HasValue)
             {
                 var (label, color) = WeatherService.AqiLevel(f.Aqi.Value);
-                WxDetail2.Inlines.Add(new Run($"AQI {f.Aqi} {label}") { Foreground = Hex(color) });
+                WxDetail2.Inlines.Add(new Run($"AQI {f.Aqi} {label}") { Foreground = ClearBrush(color) });
                 WxDetail2.Inlines.Add(new Run(" · "));
             }
             WxDetail2.Inlines.Add(new Run(SunText(f)));
@@ -71,7 +78,6 @@ namespace IslandBar
 
             BuildHours(f);
             BuildDays(f);
-            RaiseDataChanged();
         }
 
         private static string SunText(Forecast f)
@@ -101,7 +107,7 @@ namespace IslandBar
                 cell.Children.Add(new TextBlock
                 {
                     Text = WeatherService.Glyph(h.Code, h.IsDay), FontFamily = SymbolFont, FontSize = 15,
-                    Foreground = Hex(WeatherService.GlyphColor(h.Code, h.IsDay)),
+                    Foreground = ClearBrush(WeatherService.GlyphColor(h.Code, h.IsDay), IconContrast),
                     HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 2, 0, 1)
                 });
                 cell.Children.Add(new TextBlock
@@ -111,7 +117,7 @@ namespace IslandBar
                 cell.Children.Add(new TextBlock
                 {
                     Text = h.Precip is int p && p >= 10 ? $"{p}%" : " ",
-                    FontSize = 10, Foreground = Hex("#5AC8FA"), HorizontalAlignment = HorizontalAlignment.Center
+                    FontSize = 10, Foreground = ClearBrush("#5AC8FA"), HorizontalAlignment = HorizontalAlignment.Center
                 });
                 cell.ToolTip = $"{h.Time:M/d HH:mm}　{WeatherService.Describe(h.Code)}　{h.Temp:0.#}°" + (h.Precip.HasValue ? $"　降雨機率 {h.Precip}%" : "");
                 WxHours.Children.Add(cell);
@@ -141,11 +147,11 @@ namespace IslandBar
                 Add(row, 1, new TextBlock
                 {
                     Text = WeatherService.Glyph(d.Code), FontFamily = SymbolFont, FontSize = 14,
-                    Foreground = Hex(WeatherService.GlyphColor(d.Code)), VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center
+                    Foreground = ClearBrush(WeatherService.GlyphColor(d.Code), IconContrast), VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center
                 });
                 Add(row, 2, new TextBlock
                 {
-                    Text = d.Precip is int p && p >= 10 ? $"{p}%" : "", FontSize = 11, Foreground = Hex("#5AC8FA"),
+                    Text = d.Precip is int p && p >= 10 ? $"{p}%" : "", FontSize = 11, Foreground = ClearBrush("#5AC8FA"),
                     VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center
                 });
                 Add(row, 3, new TextBlock
@@ -211,13 +217,6 @@ namespace IslandBar
             return stops[stops.Length - 1].c;
         }
 
-        private static SolidColorBrush Hex(string hex)
-        {
-            var b = new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex));
-            b.Freeze();
-            return b;
-        }
-
         /// <summary>逐時列：滾輪改成左右捲動（不調音量）</summary>
         private void WxHourScroll_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
         {
@@ -250,7 +249,7 @@ namespace IslandBar
         // ================================================================
 
         /// <summary>天氣、行程或 AI 額度有更新</summary>
-        public event Action DataChanged;
+        public event Action<string> DataChanged;
 
         public Forecast CurrentForecast => _forecast;
         public IReadOnlyList<CalEvent> CalendarEvents => _calendar.Events;
@@ -260,6 +259,6 @@ namespace IslandBar
         public SystemStats Stats => _stats;
         public GpuService Gpu => _gpu;
 
-        private void RaiseDataChanged() => DataChanged?.Invoke();
+        private void RaiseDataChanged(string what) => DataChanged?.Invoke(what);
     }
 }

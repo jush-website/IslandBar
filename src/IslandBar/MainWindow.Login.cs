@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -71,14 +72,7 @@ namespace IslandBar
             if (cli == null)
             {
                 ShowNotice($"找不到 {name}，請先安裝 {name}", TimeSpan.FromSeconds(5));
-                try
-                {
-                    string url = action == "claude-login"
-                        ? "https://docs.claude.com/en/docs/claude-code/setup"
-                        : "https://developers.openai.com/codex/cli";
-                    Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
-                }
-                catch { }
+                Shell.Open(action == "claude-login" ? "https://docs.claude.com/en/docs/claude-code/setup" : "https://developers.openai.com/codex/cli");
                 return;
             }
 
@@ -94,7 +88,7 @@ namespace IslandBar
                 {
                     UseShellExecute = true
                 };
-                var proc = Process.Start(psi);
+                var proc = await Task.Run(() => Process.Start(psi));
                 Log.Write($"Login started: {name} ({cli} {args})");
                 ShowNotice($"已開啟 {name} 登入視窗，請在瀏覽器完成登入", TimeSpan.FromSeconds(5));
                 if (proc != null)
@@ -125,7 +119,7 @@ namespace IslandBar
                 ToolTip = (p.Message ?? p.Attention) + "\n點一下開啟登入"
             };
             var sp = new StackPanel { Orientation = Orientation.Horizontal };
-            sp.Children.Add(new TextBlock { Text = "⚠ " + p.Attention, FontSize = 10, Foreground = new SolidColorBrush(Color.FromRgb(0xFF, 0xB4, 0x54)), VerticalAlignment = VerticalAlignment.Center });
+            sp.Children.Add(new TextBlock { Text = "⚠ " + p.Attention, FontSize = 10, Foreground = ClearBrush("#FFB454"), VerticalAlignment = VerticalAlignment.Center });
             sp.Children.Add(new TextBlock { Text = "  重新登入 ›", FontSize = 10, FontWeight = FontWeights.SemiBold, Foreground = Ink(), VerticalAlignment = VerticalAlignment.Center });
             chip.Child = sp;
             string action = p.AttentionAction;

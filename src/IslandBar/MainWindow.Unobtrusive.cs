@@ -15,7 +15,8 @@ namespace IslandBar
     /// 3. 收合時點擊穿透：點下去直接點到動態島底下的東西；按住 Ctrl、停一下或拖檔案過來才變回可以點。
     /// 4. 前景視窗放到最大時：動態島變淡或收到邊緣。
     /// 5. 點動態島以外的地方就收起；快捷鍵暫時隱藏、展開／收起。
-    /// 全部用一個 50ms 的輕量計時器讀游標位置（視窗穿透時收不到滑鼠事件）。
+    /// 用一個輕量計時器讀游標位置（視窗穿透時收不到滑鼠事件）：游標在附近時 50 毫秒看一次，離很遠時放慢，
+    /// 動態島根本沒顯示（隱藏、全螢幕、工作列模式收合）時整個停掉。
     /// </summary>
     public partial class MainWindow
     {
@@ -25,7 +26,7 @@ namespace IslandBar
         public string HideHotkeyStatus { get; private set; } = "";
         public string ExpandHotkeyStatus { get; private set; } = "";
         private const int VK_LBUTTON = 0x01, VK_RBUTTON = 0x02, VK_CONTROL = 0x11;
-        private static bool KeyDown(int vk) => (GetAsyncKeyState(vk) & 0x8000) != 0;
+        private static bool Pressed(int vk) => (GetAsyncKeyState(vk) & 0x8000) != 0;
 
         private readonly DispatcherTimer _intentTimer = new DispatcherTimer(DispatcherPriority.Input) { Interval = TimeSpan.FromMilliseconds(50) };
         private bool _clickThroughOn;
@@ -33,8 +34,7 @@ namespace IslandBar
         private Point _lastCursor;
         private DateTime _lastCursorAt = DateTime.UtcNow;
         private bool _wasInside;
-        private bool _maxActive;           // 前景有放到最大的視窗（同一個螢幕）
-        private int _maxCheckCounter;
+        private bool _maxActive;           // 前景有放到最大的視窗（同一個螢幕）；由背景的「看守」更新
         private bool _maxFaded;
         private bool _mouseWasDown;
         private DateTime _expandedAt;
@@ -47,20 +47,51 @@ namespace IslandBar
         {
             _intentTimer.Tick -= IntentTick;
             _intentTimer.Tick += IntentTick;
-            _intentTimer.Start();
+            PaceTimers();
+        }
+
+        private const int IntentNearMs = 50, IntentFarMs = 125;
+
+        /// <summary>動態島現在有沒有畫在螢幕上</summary>
+        private bool IslandShown => Island != null && Island.Visibility == Visibility.Visible;
+
+        /// <summary>
+        /// 計時器的節奏：看得到、用得到才跑快。看不到動態島時（工作列模式平常就是這樣）停掉讀游標的計時器，
+        /// 時鐘那個計時器也放慢，讓電腦可以多休息。
+        /// </summary>
+        private void PaceTimers()
+        {
+            bool shown = IslandShown;
+            if (shown && !_intentTimer.IsEnabled)
+            {
+                // 重新開始：把上次的狀態清乾淨，免得把「剛剛按著的滑鼠」當成點旁邊
+                _dwellMs = 0;
+                _lastCursorAt = DateTime.UtcNow;
+                if (NativeMethods.GetCursorPos(out var p)) _lastCursor = new Point(p.X, p.Y);
+                _mouseWasDown = Pressed(VK_LBUTTON) || Pressed(VK_RBUTTON);
+                _wasInside = false;
+                _intentTimer.Interval = TimeSpan.FromMilliseconds(IntentNearMs);
+                _intentTimer.Start();
+            }
+            else if (!shown && _intentTimer.IsEnabled) _intentTimer.Stop();
+            _wantTop = shown;
+
+            var ui = TimeSpan.FromMilliseconds(_mode == IslandMode.Expanded || _timerRunning ? 500 : shown ? 1000 : 5000);
+            if (_uiTimer.Interval != ui) _uiTimer.Interval = ui;
         }
 
         /// <summary>游標在不在動態島（或旁邊的對話鈕、電量泡泡）上；視窗穿透時也算得出來</summary>
-        private bool CursorOverIsland(out Point screen, out bool overFab)
+        private bool CursorOverIsland(out Point screen, out bool overFab, out bool near)
         {
             NativeMethods.GetCursorPos(out var p);
             screen = new Point(p.X, p.Y);
-            overFab = false;
+            overFab = near = false;
             if (!IsVisible || _hwnd == IntPtr.Zero) return false;
             try
             {
                 if (Island.Visibility != Visibility.Visible) return false;   // 藏起來（工作列模式、隱藏）時不算
-                if (Inside(Island, screen, 2)) return true;
+                near = Inside(Island, screen, 260);
+                if (near && Inside(Island, screen, 2)) return true;
                 // 旁邊的對話表情鈕、電量泡泡：小小的按鈕，不穿透、不用停，一移上去就能按
                 if (FabBar.Visibility == Visibility.Visible && Inside(FabBar, screen, 3)) { overFab = true; return false; }
             }
@@ -77,7 +108,7 @@ namespace IslandBar
 
         private void IntentTick(object sender, EventArgs e)
         {
-            try { IntentTickCore(); }
+            try { using (Perf.Track("看游標")) IntentTickCore(); }
             catch (Exception ex) { Log.Error("IntentTick", ex); }
         }
 
@@ -85,28 +116,15 @@ namespace IslandBar
         {
             var now = DateTime.UtcNow;
             double dt = Math.Max(1, (now - _lastCursorAt).TotalMilliseconds);
-            bool inside = CursorOverIsland(out var screen, out bool overFab);
+            bool inside = CursorOverIsland(out var screen, out bool overFab, out bool near);
+            var pace = TimeSpan.FromMilliseconds(near || overFab || _mode != IslandMode.Compact || _dragging ? IntentNearMs : IntentFarMs);
+            if (_intentTimer.Interval != pace) _intentTimer.Interval = pace;
             double speed = (screen - _lastCursor).Length / dt;   // 實體像素／毫秒
             _lastCursor = screen;
             _lastCursorAt = now;
-            bool lDown = KeyDown(VK_LBUTTON);
+            bool lDown = Pressed(VK_LBUTTON);
             bool hidden = _userHidden || _fullscreenHidden;
 
-            // ---- 前景視窗放到最大（每 0.5 秒看一次）----
-            if (++_maxCheckCounter >= 10)
-            {
-                _maxCheckCounter = 0;
-                bool max = _settings.MaximizedBehavior is "fade" or "hide" && ForegroundMaximizedOnMyMonitor();
-                if (max != _maxActive)
-                {
-                    _maxActive = max;
-                    if (_settings.MaximizedBehavior == "hide")
-                    {
-                        if (max && _mode == IslandMode.Compact && !inside) ScheduleAutoHide();
-                        else if (!max && _hiddenToEdge && !_settings.AutoHide) SetEdgeHidden(false, animate: true);
-                    }
-                }
-            }
             UpdateMaximizedFade(inside || overFab);
 
             // ---- 收合時：停一下才展開（快速劃過不算）----
@@ -126,7 +144,7 @@ namespace IslandBar
             if (!allowThrough || overFab) interactive = true;
             else if (!inside) interactive = false;
             else if (!_clickThroughOn) interactive = true;   // 已經變成可以點了，離開前都維持
-            else interactive = KeyDown(VK_CONTROL)                                     // 按住 Ctrl
+            else interactive = Pressed(VK_CONTROL)                                     // 按住 Ctrl
                              || _dwellMs >= Math.Min(_settings.ExpandDelayMs, 300)     // 停一下
                              || (lDown && !_pressInside);                              // 從外面拖東西進來（拖檔案到動態島）
             SetClickThrough(!interactive);
@@ -144,11 +162,11 @@ namespace IslandBar
             if (_settings.CollapseOnOutsideClick && _mode == IslandMode.Expanded && !_reminderDialogOpen
                 && (now - _expandedAt).TotalMilliseconds > 250)
             {
-                bool down = lDown || KeyDown(VK_RBUTTON);
+                bool down = lDown || Pressed(VK_RBUTTON);
                 if (down && !_mouseWasDown && !inside && !overFab && !OwnPopupOpen()) { _collapseDelay.Stop(); SetMode(IslandMode.Compact); }
             }
 
-            _mouseWasDown = lDown || KeyDown(VK_RBUTTON);
+            _mouseWasDown = lDown || Pressed(VK_RBUTTON);
             _wasInside = inside;
         }
 
@@ -178,19 +196,16 @@ namespace IslandBar
             NativeMethods.SetWindowLong(_hwnd, NativeMethods.GWL_EXSTYLE, ex);
         }
 
-        /// <summary>前景是不是一個放到最大的普通視窗，而且跟動態島在同一個螢幕</summary>
+        /// <summary>前景是不是一個放到最大的普通視窗，而且跟動態島在同一個螢幕（背景執行緒呼叫）</summary>
         private bool ForegroundMaximizedOnMyMonitor()
         {
-            try
-            {
-                var fg = NativeMethods.GetForegroundWindow();
-                if (fg == IntPtr.Zero || fg == _hwnd || !NativeMethods.IsZoomed(fg)) return false;
-                string cls = NativeMethods.GetClassName(fg);
-                if (cls is "Progman" or "WorkerW" or "Shell_TrayWnd" or "Shell_SecondaryTrayWnd") return false;
-                foreach (Window w in Application.Current.Windows) if (HandleOf(w) == fg) return false;   // 自己的視窗（主視窗放到最大不算）
-                return NativeMethods.MonitorFromWindow(fg, NativeMethods.MONITOR_DEFAULTTONEAREST) == IslandMonitorHandle();
-            }
-            catch { return false; }
+            var fg = NativeMethods.GetForegroundWindow();
+            if (fg == IntPtr.Zero || fg == _hwnd || !NativeMethods.IsZoomed(fg)) return false;
+            string cls = NativeMethods.GetClassName(fg);
+            if (cls is "Progman" or "WorkerW" or "Shell_TrayWnd" or "Shell_SecondaryTrayWnd") return false;
+            NativeMethods.GetWindowThreadProcessId(fg, out uint pid);
+            if (pid == (uint)Environment.ProcessId) return false;   // 自己的視窗（主視窗放到最大不算）
+            return NativeMethods.MonitorFromWindow(fg, NativeMethods.MONITOR_DEFAULTTONEAREST) == IslandMonitorHandle();
         }
 
         /// <summary>有視窗放到最大時變淡（滑鼠移上去、有通知、展開時恢復）</summary>
@@ -226,32 +241,38 @@ namespace IslandBar
             await Task.Delay(800);
             var c = Island.PointToScreen(new Point(Island.ActualWidth / 2, Island.ActualHeight / 2));
             int cx = (int)c.X, cy = (int)c.Y;
-            SetCursorPos(cx, cy + 500);
-            await Task.Delay(400);
-            sb.AppendLine($"away: mode={_mode} clickThrough={_clickThroughOn} (expect Compact, True)");
+            // 「離很遠」的地方：動態島在哪一側就去另一側（以前固定往下 500，動態島靠左下角時那裡還是在動態島上）
+            var screen = System.Windows.Forms.Screen.FromPoint(new System.Drawing.Point(cx, cy)).Bounds;
+            int ax = cx < screen.Left + screen.Width / 2 ? screen.Right - 60 : screen.Left + 60;
+            int ay = cy < screen.Top + screen.Height / 2 ? screen.Bottom - 140 : screen.Top + 60;
+            void Check(string what, bool ok) => sb.AppendLine($"{(ok ? "✓" : "✗")} {what}　mode={_mode} clickThrough={_clickThroughOn}");
+            sb.AppendLine($"island {cx},{cy} shown={IslandShown} away {ax},{ay}");
+            SetCursorPos(ax, ay);
+            await Task.Delay(500);
+            Check("離開時點得到底下", _mode == IslandMode.Compact && _clickThroughOn);
             for (int x = cx - 300; x <= cx + 300; x += 70) { SetCursorPos(x, cy); await Task.Delay(12); }
-            SetCursorPos(cx + 400, cy + 500);
+            SetCursorPos(ax, ay);
             await Task.Delay(700);
-            sb.AppendLine($"after quick swipe: mode={_mode} (expect Compact)");
+            Check("快速劃過不展開", _mode == IslandMode.Compact);
             SetCursorPos(cx, cy);
             await Task.Delay(1000);
-            sb.AppendLine($"after parking 1s: mode={_mode} clickThrough={_clickThroughOn} (expect Expanded, False)");
-            SetCursorPos(cx, cy + 500);
-            await Task.Delay(60);
-            mouse_event(0x0002, 0, 0, 0, UIntPtr.Zero); await Task.Delay(30); mouse_event(0x0004, 0, 0, 0, UIntPtr.Zero);
-            await Task.Delay(200);
-            sb.AppendLine($"outside click: mode={_mode} (expect Compact)");
-            await Task.Delay(400);
-            sb.AppendLine($"away again: clickThrough={_clickThroughOn} (expect True)");
+            Check("停住就展開", _mode == IslandMode.Expanded && !_clickThroughOn);
+            SetCursorPos(ax, ay);
+            await Task.Delay(100);
+            mouse_event(0x0002, 0, 0, 0, UIntPtr.Zero); await Task.Delay(60); mouse_event(0x0004, 0, 0, 0, UIntPtr.Zero);
+            await Task.Delay(300);
+            Check("點旁邊就收起", _mode == IslandMode.Compact);
+            await Task.Delay(500);
+            Check("收起後又點得到底下", _clickThroughOn);
             if (FabBar.Visibility == Visibility.Visible && ChatFab.ActualWidth > 0)
             {
                 var f = ChatFab.PointToScreen(new Point(ChatFab.ActualWidth / 2, ChatFab.ActualHeight / 2));
                 SetCursorPos((int)f.X, (int)f.Y);
                 await Task.Delay(150);
-                sb.AppendLine($"on chat button 0.15s: clickThrough={_clickThroughOn} (expect False)");
+                Check("移到對話鈕上馬上可以按", !_clickThroughOn);
                 await Task.Delay(1000);
-                sb.AppendLine($"on chat button 1.15s: mode={_mode} (expect Compact)");
-                SetCursorPos(cx, cy + 500);
+                Check("停在對話鈕上不會展開", _mode == IslandMode.Compact);
+                SetCursorPos(ax, ay);
             }
             else sb.AppendLine("chat button not visible, skipped");
             return sb.ToString();

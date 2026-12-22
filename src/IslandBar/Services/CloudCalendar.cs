@@ -1,5 +1,4 @@
 using System;
-using System.Diagnostics;
 using System.Globalization;
 
 namespace IslandBar.Services
@@ -44,22 +43,12 @@ namespace IslandBar.Services
         public static bool DryRun { get; set; }
         public static string LastUrl { get; private set; }
 
-        public static bool Open(Kind k, string title, DateTime start, TimeSpan duration, string details)
+        public static void Open(Kind k, string title, DateTime start, TimeSpan duration, string details)
         {
-            string url = NewEventUrl(k, title, start, duration, details);
-            LastUrl = url;
-            if (DryRun) return true;
-            try
-            {
-                Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
-                Log.Write("CloudCalendar: 打開" + Label(k) + "的新增活動頁面");
-                return true;
-            }
-            catch (Exception ex)
-            {
-                Log.Write("CloudCalendar: 打不開瀏覽器 " + ex.Message);
-                return false;
-            }
+            LastUrl = NewEventUrl(k, title, start, duration, details);
+            if (DryRun) return;
+            Shell.Open(LastUrl);
+            Log.Write("CloudCalendar: 打開" + Label(k) + "的新增活動頁面");
         }
     }
 }

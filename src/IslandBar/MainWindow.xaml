@@ -105,7 +105,7 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="15">
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="15" Padding="{TemplateBinding Padding}">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Border>
                         <ControlTemplate.Triggers>
@@ -340,10 +340,10 @@
                                 HorizontalAlignment="Center" VerticalAlignment="Center">
                         <TextBlock x:Name="CompactClock" Text="20:14" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />
                         <TextBlock x:Name="CompactTimer" Text="" FontSize="12" FontWeight="SemiBold"
-                                   Foreground="#FFB454" Margin="10,0,0,0" VerticalAlignment="Center" Visibility="Collapsed" />
-                        <TextBlock x:Name="CompactEvent" Text="" FontSize="11" FontWeight="SemiBold" Foreground="#7AB8FF"
+                                   Foreground="{DynamicResource TimerText}" Margin="10,0,0,0" VerticalAlignment="Center" Visibility="Collapsed" />
+                        <TextBlock x:Name="CompactEvent" Text="" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource EventText}"
                                    Margin="10,0,0,0" VerticalAlignment="Center" MaxWidth="120" TextTrimming="CharacterEllipsis" Visibility="Collapsed" />
-                        <TextBlock x:Name="CompactPair" Text="" FontSize="11" FontWeight="SemiBold" Foreground="#FF9F0A"
+                        <TextBlock x:Name="CompactPair" Text="" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource PairText}"
                                    Margin="10,0,0,0" VerticalAlignment="Center" MaxWidth="170" TextTrimming="CharacterEllipsis" Visibility="Collapsed" />
                         <TextBlock x:Name="CompactStatus" FontSize="11" FontWeight="SemiBold"
                                    Margin="10,0,0,0" VerticalAlignment="Center" MaxWidth="190" TextTrimming="CharacterEllipsis" Visibility="Collapsed" />
@@ -377,7 +377,7 @@
                         </Border>
                         <TextBlock x:Name="CompactTitle" Width="140" Text="" FontSize="12" Margin="10,0,0,0"
                                    VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource InkE6}" />
-                        <TextBlock x:Name="CompactPairMedia" Text="" FontSize="11" FontWeight="SemiBold" Foreground="#FF9F0A"
+                        <TextBlock x:Name="CompactPairMedia" Text="" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource PairText}"
                                    Margin="10,0,0,0" VerticalAlignment="Center" MaxWidth="170" TextTrimming="CharacterEllipsis" Visibility="Collapsed" />
                         <TextBlock x:Name="CompactStatusMedia" FontSize="11" FontWeight="SemiBold"
                                    Margin="10,0,0,0" VerticalAlignment="Center" MaxWidth="190" TextTrimming="CharacterEllipsis" Visibility="Collapsed" />
@@ -415,7 +415,7 @@
                                     </StackPanel>
                         </Grid>
                     </Border>
-                    <TextBlock x:Name="SideTimer" Text="" FontSize="10" FontWeight="SemiBold" Foreground="#FFB454"
+                    <TextBlock x:Name="SideTimer" Text="" FontSize="10" FontWeight="SemiBold" Foreground="{DynamicResource TimerText}"
                                HorizontalAlignment="Center" Margin="0,8,0,0" Visibility="Collapsed" />
                     <StackPanel x:Name="SideDots" HorizontalAlignment="Center" Margin="0,8,0,0" />
                 </StackPanel>

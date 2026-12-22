@@ -43,6 +43,7 @@ namespace IslandBar
                     if (_strip == null)
                     {
                         _strip = new TaskbarStrip(this);
+                        WatchSoon();
                         _strip.Closed += (s, e) => { if (ReferenceEquals(s, _strip)) _strip = null; };
                         _strip.Show();
                     }
@@ -69,6 +70,8 @@ namespace IslandBar
             if (Island == null) return;
             var want = (_userHidden || _fullscreenHidden || IslandParkedInTaskbar) ? Visibility.Hidden : Visibility.Visible;
             if (Island.Visibility != want) Island.Visibility = want;
+            PaceTimers();
+            RefreshLoopAnimations();
             UpdateChatFab();
         }
 

@@ -132,7 +132,7 @@ namespace IslandBar.Services
             string t = (title ?? "").Trim(), a = (artist ?? "").Trim();
             a = Regex.Replace(a, @"\s*-\s*Topic$", "", RegexOptions.IgnoreCase);
             a = Regex.Replace(a, @"VEVO$", "", RegexOptions.IgnoreCase).Trim();
-            t = Regex.Replace(t, @"\s*[\(\[【（「『].*?(official|mv|m/v|lyric|lyrics|audio|video|官方|完整版|歌詞|動態歌詞|4k|hd|hq|live).*?[\)\]】）」』]", "", RegexOptions.IgnoreCase);
+            t = Regex.Replace(t, @"\s*[\(\[【（「『][^\)\]】）」』]*?(official|mv|m/v|lyric|lyrics|audio|video|官方|完整版|歌詞|動態歌詞|4k|hd|hq|live)[^\)\]】）」』]*[\)\]】）」』]", "", RegexOptions.IgnoreCase);
             t = Regex.Replace(t, @"\s*[\|｜].*$", "");
             // 「歌手 - 歌名」：歌手欄位是頻道名稱時常見
             var dash = Regex.Match(t, @"^(.+?)\s+[-–—]\s+(.+)$");

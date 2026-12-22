@@ -1,9 +1,8 @@
 using System;
-using System.Diagnostics;
 using System.Linq;
 using System.Net.NetworkInformation;
+using System.Runtime.InteropServices;
 using System.Text;
-using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -76,30 +75,21 @@ namespace IslandBar.Services
         private async Task<NetworkState> SampleAsync()
         {
             var s = new NetworkState();
-            var nics = NetworkInterface.GetAllNetworkInterfaces()
-                .Where(n => n.OperationalStatus == OperationalStatus.Up &&
-                            n.NetworkInterfaceType != NetworkInterfaceType.Loopback &&
-                            n.NetworkInterfaceType != NetworkInterfaceType.Tunnel)
-                .ToList();
-            var vpn = nics.FirstOrDefault(IsVpn);
-            s.Vpn = vpn != null;
-            s.VpnName = vpn?.Name;
-            var phys = nics.Where(n => !IsVpn(n) && !IsVirtual(n) && n.GetIPProperties().GatewayAddresses.Any(g => !g.Address.Equals(System.Net.IPAddress.Any)))
-                .ToList();
-            // 實體網卡接在 Hyper-V 虛擬交換器後面時，有 IP 的是 vEthernet：找不到實體網卡就用任何有閘道的網卡
-            if (phys.Count == 0)
-                phys = nics.Where(n => !IsVpn(n) && n.GetIPProperties().GatewayAddresses.Any(g => !g.Address.Equals(System.Net.IPAddress.Any))).ToList();
-            var wifi = phys.FirstOrDefault(n => n.NetworkInterfaceType == NetworkInterfaceType.Wireless80211);
+            var nics = NicCache.Up();
+            // 網路卡沒變就不用重新判斷哪張是實體的、哪張是 VPN（查閘道也要花時間）
+            if (_nicVersion != NicCache.Version) { _nicVersion = NicCache.Version; Classify(nics); }
+            s.Vpn = _vpnName != null;
+            s.VpnName = _vpnName;
 
-            // Wi‑Fi 名稱：netsh（每 15 秒讀一次就好）
-            if (wifi != null)
+            // Wi‑Fi 名稱與訊號（每 15 秒讀一次就好）
+            if (_hasWifi)
             {
                 if (_tick % 3 == 0 || _ssid == null) ReadWifi();
                 s.Ssid = _ssid;
                 s.Signal = _signal;
             }
             else { _ssid = null; _signal = null; }
-            s.Connection = s.Ssid ?? (phys.Count > 0 ? (phys.Any(n => n.NetworkInterfaceType == NetworkInterfaceType.Ethernet) ? "有線網路" : phys[0].Name) : "");
+            s.Connection = s.Ssid ?? _physName;
 
             // 延遲：1.1.1.1 → 8.8.8.8；兩次都失敗才算斷線
             s.LatencyMs = await PingAsync("1.1.1.1") ?? await PingAsync("8.8.8.8");
@@ -115,6 +105,22 @@ namespace IslandBar.Services
             s.Online = _fails < 2;
             s.OfflineSince = s.Online ? null : (State.OfflineSince ?? DateTime.Now);
             return s;
+        }
+
+        private int _nicVersion = -1;
+        private string _vpnName, _physName = "";
+        private bool _hasWifi;
+
+        private void Classify(NetworkInterface[] nics)
+        {
+            _vpnName = nics.FirstOrDefault(IsVpn)?.Name;
+            var phys = nics.Where(n => !IsVpn(n) && !IsVirtual(n) && n.GetIPProperties().GatewayAddresses.Any(g => !g.Address.Equals(System.Net.IPAddress.Any)))
+                .ToList();
+            // 實體網卡接在 Hyper-V 虛擬交換器後面時，有 IP 的是 vEthernet：找不到實體網卡就用任何有閘道的網卡
+            if (phys.Count == 0)
+                phys = nics.Where(n => !IsVpn(n) && n.GetIPProperties().GatewayAddresses.Any(g => !g.Address.Equals(System.Net.IPAddress.Any))).ToList();
+            _hasWifi = phys.Any(n => n.NetworkInterfaceType == NetworkInterfaceType.Wireless80211);
+            _physName = phys.Count > 0 ? (phys.Any(n => n.NetworkInterfaceType == NetworkInterfaceType.Ethernet) ? "有線網路" : phys[0].Name) : "";
         }
 
         private static bool IsVpn(NetworkInterface n)
@@ -156,25 +162,63 @@ namespace IslandBar.Services
             catch { return false; }
         }
 
+        // ---------------- Wi‑Fi 名稱與訊號 ----------------
+        // 直接問 Windows 的 Wi‑Fi 服務。以前是每 15 秒開一次 cmd ＋ netsh 再從文字裡找，等於一天多開一萬多個程式。
+        // Windows 11 24H2 起，沒開「位置」權限時讀不到名稱（netsh 也一樣），那就只顯示連線名稱。
+
+        [DllImport("wlanapi.dll")] private static extern uint WlanOpenHandle(uint version, IntPtr reserved, out uint negotiated, out IntPtr handle);
+        [DllImport("wlanapi.dll")] private static extern uint WlanCloseHandle(IntPtr handle, IntPtr reserved);
+        [DllImport("wlanapi.dll")] private static extern uint WlanEnumInterfaces(IntPtr handle, IntPtr reserved, out IntPtr list);
+        [DllImport("wlanapi.dll")] private static extern uint WlanQueryInterface(IntPtr handle, ref Guid iface, int opcode, IntPtr reserved, out int size, out IntPtr data, IntPtr valueType);
+        [DllImport("wlanapi.dll")] private static extern void WlanFreeMemory(IntPtr p);
+
+        private IntPtr _wlan;
+        private bool _wifiLogged;
+
         private void ReadWifi()
         {
+            string ssid = null;
+            int? signal = null;
+            uint err = 0;
             try
             {
-                var psi = new ProcessStartInfo("cmd.exe", "/c chcp 65001 >nul & netsh wlan show interfaces")   // 強制 UTF-8，中文 Wi‑Fi 名稱才不會亂碼
+                if (_wlan == IntPtr.Zero && (err = WlanOpenHandle(2, IntPtr.Zero, out _, out _wlan)) != 0) { _wlan = IntPtr.Zero; return; }
+                if ((err = WlanEnumInterfaces(_wlan, IntPtr.Zero, out var list)) != 0)
                 {
-                    CreateNoWindow = true, UseShellExecute = false, RedirectStandardOutput = true,
-                    StandardOutputEncoding = Encoding.UTF8
-                };
-                using var p = Process.Start(psi);
-                string o = p.StandardOutput.ReadToEnd();
-                p.WaitForExit(3000);
-                // 英文：SSID / Signal；中文：SSID / 訊號（各語系的 SSID 欄位名稱都一樣，BSSID 要排除）
-                var m = Regex.Match(o, @"^\s*SSID\s*:\s*(.+)$", RegexOptions.Multiline);
-                _ssid = m.Success ? m.Groups[1].Value.Trim() : null;
-                var sig = Regex.Match(o, @"^\s*(Signal|訊號|信号)\s*:\s*(\d+)\s*%", RegexOptions.Multiline);
-                _signal = sig.Success && int.TryParse(sig.Groups[2].Value, out int v) ? v : (int?)null;
+                    // Wi‑Fi 服務重開過：下次重新連
+                    WlanCloseHandle(_wlan, IntPtr.Zero);
+                    _wlan = IntPtr.Zero;
+                    return;
+                }
+                try
+                {
+                    int n = Marshal.ReadInt32(list);
+                    for (int i = 0; i < n && ssid == null; i++)
+                    {
+                        var id = Marshal.PtrToStructure<Guid>(list + 8 + i * 532);   // WLAN_INTERFACE_INFO：GUID、256 字的說明、狀態
+                        if ((err = WlanQueryInterface(_wlan, ref id, 7 /* current_connection */, IntPtr.Zero, out int size, out var data, IntPtr.Zero)) != 0) continue;
+                        try
+                        {
+                            // WLAN_CONNECTION_ATTRIBUTES：520 開始是 SSID 長度與內容，576 是訊號品質（0~100）
+                            if (size < 580) continue;
+                            int len = Math.Clamp(Marshal.ReadInt32(data, 520), 0, 32);
+                            var bytes = new byte[len];
+                            Marshal.Copy(data + 524, bytes, 0, len);
+                            if (len > 0) ssid = Encoding.UTF8.GetString(bytes);
+                            signal = Math.Clamp(Marshal.ReadInt32(data, 576), 0, 100);
+                        }
+                        finally { WlanFreeMemory(data); }
+                    }
+                }
+                finally { WlanFreeMemory(list); }
             }
-            catch (Exception ex) { Log.Error("Network.Wifi", ex); _ssid = null; }
+            catch (Exception ex) { if (!_wifiLogged) { _wifiLogged = true; Log.Error("Network.Wifi", ex); } }
+            finally
+            {
+                if (ssid == null && err != 0 && !_wifiLogged) { _wifiLogged = true; Log.Write($"Network: 讀不到 Wi‑Fi 名稱（錯誤 {err}{(err == 5 ? "，Windows 沒有開位置權限" : "")}）"); }
+                _ssid = ssid;
+                _signal = signal;
+            }
         }
     }
 }

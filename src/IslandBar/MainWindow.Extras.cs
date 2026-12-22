@@ -81,12 +81,15 @@ namespace IslandBar
                 Dispatcher.BeginInvoke(new Action(() => OnAudioDeviceChanged(name, connected)));
 
             StartPair();
+            StartPrivacyWatch();
         }
 
         private void StopExtras()
         {
             try
             {
+                _privacyPoll?.Dispose();
+                _privacyWatch?.Dispose();
                 _extrasCts?.Cancel();
                 StopFeatures();
                 _calendar.Stop();
@@ -103,7 +106,6 @@ namespace IslandBar
         {
             PairTick();
             _extrasTick++;
-            if (_extrasTick % 2 == 0) UpdatePrivacyDots();
             UpdateTraining();
             if (_extrasTick % 3 == 0) ReadTrainingLog();
             UpdateCalendarCountdown();
@@ -257,32 +259,56 @@ namespace IslandBar
         /// <summary>GPU 工作結束（App 用來跳 Windows 通知，人不在電腦前也看得到）</summary>
         public event Action<string> TrainingFinished;
 
+        private int _logReading;
+
+        /// <summary>讀訓練紀錄檔的最後一段（在背景讀：檔案可能在睡著的硬碟或網路磁碟上，在畫面執行緒讀會卡住）</summary>
         private void ReadTrainingLog()
         {
             string path = _settings.TrainingLogPath;
             if (string.IsNullOrEmpty(path)) { _logEpoch = _logLoss = _logPct = null; return; }
-            try
+            if (Interlocked.Exchange(ref _logReading, 1) == 1) return;
+            var last = _logLastWrite;
+            Task.Run(() =>
             {
-                var fi = new FileInfo(path);
-                if (!fi.Exists || fi.LastWriteTimeUtc == _logLastWrite) return;
-                _logLastWrite = fi.LastWriteTimeUtc;
-                string tail;
-                using (var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+                try
                 {
-                    long len = Math.Min(fs.Length, 16384);
-                    fs.Seek(-len, SeekOrigin.End);
-                    var buf = new byte[len];
-                    int read = fs.Read(buf, 0, (int)len);
-                    tail = Encoding.UTF8.GetString(buf, 0, read);
+                    var fi = new FileInfo(path);
+                    if (!fi.Exists || fi.LastWriteTimeUtc == last) return;
+                    var stamp = fi.LastWriteTimeUtc;
+                    string tail;
+                    using (var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+                    {
+                        long len = Math.Min(fs.Length, 16384);
+                        fs.Seek(-len, SeekOrigin.End);
+                        var buf = new byte[len];
+                        int read = fs.Read(buf, 0, (int)len);
+                        tail = Encoding.UTF8.GetString(buf, 0, read);
+                    }
+                    var (epoch, loss, pct) = ParseTrainingTail(tail);
+                    Dispatcher.BeginInvoke(new Action(() =>
+                    {
+                        _logLastWrite = stamp;
+                        if (epoch != null) _logEpoch = epoch;
+                        if (loss != null) _logLoss = loss;
+                        if (pct != null) _logPct = pct;
+                    }));
                 }
-                var ep = Regex.Matches(tail, @"(?i)\bepoch[\s:=\[]*(\d+)(?:\s*/\s*(\d+))?");
-                if (ep.Count > 0) { var m = ep[ep.Count - 1]; _logEpoch = m.Groups[1].Value + (m.Groups[2].Success ? "/" + m.Groups[2].Value : ""); }
-                var loss = Regex.Matches(tail, @"(?i)(?<![a-z])(?:train_|val_)?loss[\s:=]*([-+]?\d*\.?\d+(?:e[-+]?\d+)?)");
-                if (loss.Count > 0) _logLoss = loss[loss.Count - 1].Groups[1].Value;
-                var pct = Regex.Matches(tail, @"(\d{1,3})%\|");
-                if (pct.Count > 0) _logPct = pct[pct.Count - 1].Groups[1].Value + "%";
-            }
-            catch { }
+                catch { }
+                finally { Interlocked.Exchange(ref _logReading, 0); }
+            });
+        }
+
+        /// <summary>從訓練紀錄找最後一個 epoch、loss、進度百分比（找不到的就是 null）</summary>
+        internal static (string epoch, string loss, string pct) ParseTrainingTail(string tail)
+        {
+            string epoch = null, lossText = null, pctText = null;
+            var ep = Regex.Matches(tail, @"(?i)\bepoch[\s:=\[]*(\d+)(?:\s*/\s*(\d+))?");
+            if (ep.Count > 0) { var m = ep[ep.Count - 1]; epoch = m.Groups[1].Value + (m.Groups[2].Success ? "/" + m.Groups[2].Value : ""); }
+            var loss = Regex.Matches(tail, @"(?i)(?<![a-z])(?:train_|val_)?loss[\s:=]*([-+]?\d*\.?\d+(?:e[-+]?\d+)?)");
+            if (loss.Count > 0) lossText = loss[loss.Count - 1].Groups[1].Value;
+            var pct = Regex.Matches(tail, @"(\d{1,3})%\|");
+            if (pct.Count > 0) pctText = pct[pct.Count - 1].Groups[1].Value + "%";
+            return (epoch, lossText, pctText);
         }
 
         /// <summary>系統資訊分頁的 GPU 磚：訓練中顯示時間 / epoch / loss，提示框列出 GPU 程式</summary>
@@ -371,15 +397,37 @@ namespace IslandBar
 
         private bool _micWasOn, _camWasOn;
 
-        private void UpdatePrivacyDots()
+        private RegistryWatch _privacyWatch;
+        private System.Threading.Timer _privacyPoll;
+        private int _privacyBusy;
+
+        /// <summary>
+        /// 麥克風／鏡頭使用中：Windows 把紀錄寫在登錄檔，登錄檔一變就馬上重新讀（在背景），
+        /// 不用像以前每 2 秒在畫面執行緒上把所有程式的紀錄翻一遍。另外每 30 秒保底看一次。
+        /// </summary>
+        private void StartPrivacyWatch()
         {
-            if (!_settings.MicCamIndicator)
+            _privacyWatch = new RegistryWatch(PrivacyService.Root, CheckPrivacy);
+            _privacyPoll = new System.Threading.Timer(_ => CheckPrivacy(), null, 1500, 30_000);
+        }
+
+        private void CheckPrivacy()
+        {
+            if (Interlocked.Exchange(ref _privacyBusy, 1) == 1) return;
+            try
             {
-                MicDot.Visibility = CamDot.Visibility = Visibility.Collapsed;
-                return;
+                using var perf = Perf.Track("麥克風／鏡頭（背景）", ui: false);
+                bool on = _settings.MicCamIndicator;
+                var mic = on ? PrivacyService.InUse("microphone") : new List<string>();
+                var cam = on ? PrivacyService.InUse("webcam") : new List<string>();
+                Dispatcher.BeginInvoke(new Action(() => ShowPrivacyDots(mic, cam)));
             }
-            var mic = PrivacyService.InUse("microphone");
-            var cam = PrivacyService.InUse("webcam");
+            catch (Exception ex) { Log.Error("Privacy", ex); }
+            finally { Interlocked.Exchange(ref _privacyBusy, 0); }
+        }
+
+        private void ShowPrivacyDots(List<string> mic, List<string> cam)
+        {
             MicDot.Visibility = mic.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
             CamDot.Visibility = cam.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
             var tip = new List<string>();
@@ -411,7 +459,7 @@ namespace IslandBar
             BuildUpcoming();
             UpdateCalendarCountdown();
             if (_calendar.LastError != null) Log.Write("Calendar error: " + _calendar.LastError);
-            RaiseDataChanged();
+            RaiseDataChanged("calendar");
         }
 
         private void UpdateCalendarCountdown()
@@ -454,18 +502,24 @@ namespace IslandBar
         private void UpdateHeaderEvent()
         {
             var ev = NextTimedEvent();
-            if (ev != null && ev.Start.Date == DateTime.Today)
+            var now = DateTime.Now;
+            string date = now.ToString("M月d日 dddd", ZhTw);
+            bool today = ev != null && ev.Start.Date == now.Date;
+            string text = today ? (ev.Start <= now ? "進行中 " : $"下個 {ev.Start:HH:mm} ") + ev.Summary : date;
+            if (HeaderDate.Text == text) return;   // 沒變就不要動（以前每半秒都先寫日期再改成行程，畫面一直重排）
+            HeaderDate.Text = text;
+            HeaderDate.TextTrimming = TextTrimming.CharacterEllipsis;
+            if (today)
             {
-                HeaderDate.Text = (ev.Start <= DateTime.Now ? "進行中 " : $"下個 {ev.Start:HH:mm} ") + ev.Summary;
-                HeaderDate.Foreground = new SolidColorBrush(Color.FromRgb(0x7A, 0xB8, 0xFF));
-                HeaderDate.ToolTip = DateTime.Now.ToString("M月d日 dddd", ZhTw);
+                HeaderDate.SetResourceReference(TextBlock.ForegroundProperty, "EventText");
+                HeaderDate.ToolTip = date;
                 HeaderDate.MaxWidth = 150;
-                HeaderDate.TextTrimming = TextTrimming.CharacterEllipsis;
             }
             else
             {
-                HeaderDate.Foreground = (Brush)FindResource("Secondary");
+                HeaderDate.SetResourceReference(TextBlock.ForegroundProperty, "Secondary");
                 HeaderDate.ToolTip = null;
+                HeaderDate.ClearValue(MaxWidthProperty);
             }
         }
 
@@ -537,7 +591,10 @@ namespace IslandBar
         private sealed class ClipEntry
         {
             public string Text;
-            public BitmapSource Image;
+            // 圖片：原尺寸壓成 PNG 存著，畫面上只放縮圖。以前留 15 張原圖，一張 1080p 截圖就要 8 MB 記憶體，4K 要 32 MB
+            public byte[] Png;
+            public BitmapSource Thumb;
+            public int W, H;
             public DateTime Time;
         }
 
@@ -600,14 +657,8 @@ namespace IslandBar
             {
                 var img = Clipboard.GetImage();
                 if (img == null) { skip = true; return null; }
-                // 背景執行緒做的圖要凍結（或複製一份）才能交給畫面用
-                BitmapSource frozen = img;
-                if (!frozen.IsFrozen)
-                {
-                    if (frozen.CanFreeze) frozen.Freeze();
-                    else { var copy = new WriteableBitmap(img); copy.Freeze(); frozen = copy; }
-                }
-                return new ClipEntry { Image = frozen, Time = DateTime.Now };
+                var (png, thumb) = ClipboardWriter.Pack(img, 72);
+                return new ClipEntry { Png = png, Thumb = thumb, W = img.PixelWidth, H = img.PixelHeight, Time = DateTime.Now };
             }
             skip = true;
             return null;
@@ -618,6 +669,10 @@ namespace IslandBar
             if (e.Text != null) _clips.RemoveAll(c => c.Text == e.Text);
             _clips.Insert(0, e);
             while (_clips.Count > 15) _clips.RemoveAt(_clips.Count - 1);
+            // 圖片加起來最多 60 MB，超過就從最舊的圖片開始丟
+            long total = _clips.Sum(c => (long)(c.Png?.Length ?? 0));
+            for (int i = _clips.Count - 1; i > 0 && total > 60L * 1024 * 1024; i--)
+                if (_clips[i].Png != null) { total -= _clips[i].Png.Length; _clips.RemoveAt(i); }
             if (_mode == IslandMode.Expanded && TabClip.IsChecked == true) BuildClipList();
         }
 
@@ -640,11 +695,11 @@ namespace IslandBar
                 var grid = new Grid();
                 grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
                 grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-                if (c.Image != null)
+                if (c.Png != null)
                 {
                     var sp = new StackPanel { Orientation = Orientation.Horizontal };
-                    sp.Children.Add(new Image { Source = c.Image, Height = 34, MaxWidth = 120, Stretch = Stretch.Uniform });
-                    sp.Children.Add(new TextBlock { Text = $"  圖片 {c.Image.PixelWidth}×{c.Image.PixelHeight}", FontSize = 11, VerticalAlignment = VerticalAlignment.Center });
+                    sp.Children.Add(new Image { Source = c.Thumb, Height = 34, MaxWidth = 120, Stretch = Stretch.Uniform });
+                    sp.Children.Add(new TextBlock { Text = $"  圖片 {c.W}×{c.H}", FontSize = 11, VerticalAlignment = VerticalAlignment.Center });
                     grid.Children.Add(sp);
                 }
                 else
@@ -672,22 +727,17 @@ namespace IslandBar
         private async Task UseClipAsync(ClipEntry entry, bool paste)
         {
             IntPtr target = paste ? PasteTarget() : IntPtr.Zero;   // 先記下要貼到哪（收合動態島之前）
-            try
-            {
-                _ignoreClip = true;
-                if (entry.Image != null) Clipboard.SetImage(entry.Image);
-                else Clipboard.SetText(entry.Text);
-                _clips.Remove(entry);
-                entry.Time = DateTime.Now;
-                _clips.Insert(0, entry);
-                BuildClipList();
-            }
-            catch (Exception ex)
+            _ignoreClip = true;
+            if (!await (entry.Png != null ? ClipboardWriter.SetPngAsync(entry.Png) : ClipboardWriter.SetTextAsync(entry.Text)))
             {
                 _ignoreClip = false;
-                ShowNotice("複製失敗：" + ex.Message, TimeSpan.FromSeconds(3));
+                ShowNotice("複製失敗：剪貼簿正被別的程式佔用，請再試一次", TimeSpan.FromSeconds(3));
                 return;
             }
+            _clips.Remove(entry);
+            entry.Time = DateTime.Now;
+            _clips.Insert(0, entry);
+            BuildClipList();
             if (!paste) { ShowNotice("已複製，可以直接貼上", TimeSpan.FromSeconds(2)); return; }
             if (target == IntPtr.Zero) { ShowNotice("已複製（找不到要貼上的程式，請自己按 Ctrl＋V）", TimeSpan.FromSeconds(3)); return; }
             SetMode(IslandMode.Compact);
@@ -734,6 +784,7 @@ namespace IslandBar
             _timerRemaining = len;
             _timerEnd = DateTime.Now + len;
             _timerRunning = true;
+            PaceTimers();
             UpdateTimerUi();
             UpdateFocusUi();
             if (phase == FocusPhase.Focus) ShowNotice("開始專注 25 分鐘，期間會暫停通知", TimeSpan.FromSeconds(3));
@@ -746,6 +797,7 @@ namespace IslandBar
             _timerRunning = false;
             _timerRemaining = TimeSpan.Zero;
             _timerSet = TimeSpan.Zero;
+            PaceTimers();
             UpdateTimerUi();
             UpdateFocusUi();
             UpdateFocusDim();

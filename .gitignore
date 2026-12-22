@@ -6,3 +6,6 @@ out/
 .vs/
 *.user
 *.suo
+publish-portable/
+publish-linux/
+results/

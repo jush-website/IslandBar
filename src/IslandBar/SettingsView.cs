@@ -1739,12 +1739,20 @@ namespace IslandBar
             p.Children.Add(Note("動態島「快速設定」分頁：音量旁的 › 打開各程式音量、切換喇叭／耳機；亮度旁的 › 打開各螢幕分開調。"));
 
             p.Children.Add(Heading("播放裝置", 18));
-            var outs = Services.AudioMixer.Outputs();
-            var outBox = new ComboBox { MinWidth = 320, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 4, 0, 0) };
-            foreach (var o in outs) outBox.Items.Add(new ComboBoxItem { Content = o.Name, Tag = o.Id });
-            outBox.SelectedIndex = outs.FindIndex(o => o.IsDefault);
-            outBox.SelectionChanged += (s, e) => { if (outBox.SelectedItem is ComboBoxItem it && it.Tag is string id) Services.AudioMixer.SetDefaultOutput(id); };
-            p.Children.Add(outs.Count > 0 ? (UIElement)outBox : Note("沒有找到播放裝置。"));
+            var outHost = new StackPanel();
+            outHost.Children.Add(Note("偵測中…"));
+            p.Children.Add(outHost);
+            _ = Task.Run(Services.AudioMixer.Outputs).ContinueWith(t => Dispatcher.BeginInvoke(new Action(() =>
+            {
+                var outs = t.Status == TaskStatus.RanToCompletion ? t.Result : new List<Services.OutputDevice>();
+                outHost.Children.Clear();
+                if (outs.Count == 0) { outHost.Children.Add(Note("沒有找到播放裝置。")); return; }
+                var outBox = new ComboBox { MinWidth = 320, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 4, 0, 0) };
+                foreach (var o in outs) outBox.Items.Add(new ComboBoxItem { Content = o.Name, Tag = o.Id });
+                outBox.SelectedIndex = outs.FindIndex(o => o.IsDefault);
+                outBox.SelectionChanged += (s, e) => { if (outBox.SelectedItem is ComboBoxItem it && it.Tag is string id) Task.Run(() => Services.AudioMixer.SetDefaultOutput(id)); };
+                outHost.Children.Add(outBox);
+            })));
             p.Children.Add(Note("換了之後所有程式（一般、多媒體、通話）都改從這裡出聲。"));
 
             p.Children.Add(Heading("各程式音量", 18));
@@ -1773,11 +1781,7 @@ namespace IslandBar
             })));
         }
 
-        private static void OpenFile(string path)
-        {
-            try { Process.Start(new ProcessStartInfo(path) { UseShellExecute = true }); }
-            catch (Exception ex) { Log.Error("OpenFile", ex); }
-        }
+        private static void OpenFile(string path) => Shell.Open(path);
 
         // ================================================================
         //  小元件

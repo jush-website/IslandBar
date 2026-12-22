@@ -579,7 +579,7 @@ namespace IslandBar
                 if (f == null) { temp.Text = "--°"; desc.Text = string.IsNullOrEmpty(CityName) ? "還沒設定城市" : "讀取中…"; return; }
                 icon.Text = WeatherService.Glyph(f.Code, f.IsDay);
                 icon.FontFamily = WxSymbol;
-                icon.Foreground = Hex(WeatherService.GlyphColor(f.Code, f.IsDay));
+                icon.Foreground = ClearBrush(WeatherService.GlyphColor(f.Code, f.IsDay), IconContrast);
                 temp.Text = $"{f.Temp:0}°";
                 var today = f.Days.FirstOrDefault();
                 desc.Text = $"{CityName} {WeatherService.Describe(f.Code)}" + (today != null && (wide || tall) ? $"・{today.Min:0}°–{today.Max:0}°" : "");
@@ -591,7 +591,7 @@ namespace IslandBar
                 {
                     var c = new StackPanel();
                     var ht = Txt(h.Time.ToString("HH"), 9.5, "Tertiary"); ht.HorizontalAlignment = HorizontalAlignment.Center;
-                    var hi = new TextBlock { Text = WeatherService.Glyph(h.Code, h.IsDay), FontSize = 12, HorizontalAlignment = HorizontalAlignment.Center, FontFamily = WxSymbol, Foreground = Hex(WeatherService.GlyphColor(h.Code, h.IsDay)) };
+                    var hi = new TextBlock { Text = WeatherService.Glyph(h.Code, h.IsDay), FontSize = 12, HorizontalAlignment = HorizontalAlignment.Center, FontFamily = WxSymbol, Foreground = ClearBrush(WeatherService.GlyphColor(h.Code, h.IsDay), IconContrast) };
                     var hv = Txt($"{h.Temp:0}°", 10, "InkFF"); hv.HorizontalAlignment = HorizontalAlignment.Center;
                     c.Children.Add(ht); c.Children.Add(hi); c.Children.Add(hv);
                     hours.Children.Add(c);
@@ -604,7 +604,7 @@ namespace IslandBar
                     g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(22) });
                     g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
                     var dn = Txt(d.Date.Date == DateTime.Today ? "今天" : d.Date.ToString("ddd", HomeZh), 10.5, "Secondary");
-                    var di = new TextBlock { Text = WeatherService.Glyph(d.Code, true), FontSize = 11, FontFamily = WxSymbol, Foreground = Hex(WeatherService.GlyphColor(d.Code, true)) };
+                    var di = new TextBlock { Text = WeatherService.Glyph(d.Code, true), FontSize = 11, FontFamily = WxSymbol, Foreground = ClearBrush(WeatherService.GlyphColor(d.Code, true), IconContrast) };
                     Grid.SetColumn(di, 1);
                     var dv = Txt($"{d.Min:0}° / {d.Max:0}°", 10.5, "InkFF");
                     dv.HorizontalAlignment = HorizontalAlignment.Right;
@@ -954,7 +954,7 @@ namespace IslandBar
                 {
                     var b = new Border { CornerRadius = new CornerRadius(7), Padding = new Thickness(7, 3, 7, 3), Margin = new Thickness(0, 0, 0, 3), Cursor = Cursors.Hand, ToolTip = "點一下再複製" };
                     b.SetResourceReference(Border.BackgroundProperty, "Ink14");
-                    b.Child = c.Image != null ? Txt($"圖片 {c.Image.PixelWidth}×{c.Image.PixelHeight}", 10.5, "InkFF") : Txt(c.Text.Replace("\r", "").Replace("\n", " ⏎ ").Trim(), 10.5, "InkFF");
+                    b.Child = c.Png != null ? Txt($"圖片 {c.W}×{c.H}", 10.5, "InkFF") : Txt(c.Text.Replace("\r", "").Replace("\n", " ⏎ ").Trim(), 10.5, "InkFF");
                     var entry = c;
                     b.MouseLeftButtonUp += (s, e) => { e.Handled = true; _ = UseClipAsync(entry, false); };
                     list.Children.Add(b);

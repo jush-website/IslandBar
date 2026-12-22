@@ -12,7 +12,7 @@ namespace IslandBar
     {
         private static readonly Color DefaultIslandBg = Color.FromRgb(0x0D, 0x0D, 0x0F);
         private Color _ink = Colors.White;
-        private Color _islandBg = DefaultIslandBg;
+        private Color _islandBg = DefaultIslandBg, _islandTile = DefaultIslandBg;   // 底色、底色上面的方塊
         private Color _onAccent = Color.FromRgb(0x0B, 0x1F, 0x1C);
 
         private static readonly byte[] InkAlphas = { 0x14, 0x1F, 0x22, 0x24, 0x26, 0x2A, 0x38, 0x40, 0x80, 0xA6, 0xE6, 0xEB, 0xFF };
@@ -22,6 +22,17 @@ namespace IslandBar
         private Color InkC(byte a) => Color.FromArgb(BoostAlpha(a), _ink.R, _ink.G, _ink.B);
         /// <summary>強調色底上的字</summary>
         private Brush OnAccentInk => Frz(_onAccent);
+
+        /// <summary>
+        /// 額度、天氣、倒數這些有顏色的字和圖示：原本的顏色是配深色底挑的，淺色底上黃字、淺藍字幾乎看不到。
+        /// 在動態島現在的底色上不夠清楚就自動調深（或調亮），色相不變；深色底上通常不用動。
+        /// </summary>
+        private Color Clear(Color c, double ratio = UiTheme.TextContrast) => UiTheme.Readable(c, ratio, _islandBg, _islandTile);
+        private SolidColorBrush ClearBrush(string hex, double ratio = UiTheme.TextContrast) => Frz(Clear((Color)ColorConverter.ConvertFromString(hex), ratio));
+        /// <summary>額度的顏色（沒有資料＝灰）</summary>
+        private Color Level(double? percent, double ratio) => percent == null ? InkC(0x66) : Clear(LevelColor(percent), ratio);
+        /// <summary>圖示、小圓點不用像字那麼深，看得出來就好</summary>
+        private const double IconContrast = 2.2, DotContrast = 3;
 
         private static SolidColorBrush Frz(Color c) { var b = new SolidColorBrush(c); b.Freeze(); return b; }
 
@@ -55,7 +66,8 @@ namespace IslandBar
                 _islandBg = bg;
                 _ink = Lum(bg) > 0.55 ? Color.FromRgb(0x1D, 0x1D, 0x1F) : Colors.White;
             }
-            if (ColorPicker.TryParse(st?.IslandTextColor, out var tc)) _ink = tc;
+            // 底色調得很透明時，字其實是疊在桌布上，那個顏色一定是使用者看著挑的，不要動它
+            if (ColorPicker.TryParse(st?.IslandTextColor, out var tc)) _ink = st.BackgroundOpacity >= 0.7 ? UiTheme.CustomInk(tc, _islandBg) : tc;
 
             // 強調色：看動態島的底是深是淺選對應的版本（淺底用深一點的，字才看得清楚）
             bool lightBg = Lum(_islandBg) > 0.55;
@@ -73,6 +85,11 @@ namespace IslandBar
             Resources["TrackBg"] = Ink(0x26);
             Resources["Accent"] = Frz(accent);
             Resources["InkInverse"] = Frz(_islandBg);
+            _islandTile = UiTheme.Over(InkC(0x14), _islandBg);
+            Resources["TimerText"] = ClearBrush("#FFB454");   // 倒數
+            Resources["EventText"] = ClearBrush("#7AB8FF");   // 下一個行程
+            Resources["PairText"] = ClearBrush("#FF9F0A");    // PAIR 正在跑
+            Resources["EnergyInk"] = ClearBrush("#FFD45A", DotContrast);
             Resources["OnAccentInk"] = OnAccentInk;
 
             // 字型、粗細
@@ -97,6 +114,8 @@ namespace IslandBar
                     try { BuildUpcoming(); } catch (System.Exception ex) { Log.Error("Island theme upcoming", ex); }
                     try { UpdateDarkModeTile(); } catch { }
                     try { BuildShelfList(); } catch (System.Exception ex) { Log.Error("Island theme shelf", ex); }
+                    try { if (PageHome != null && PageHome.Children.Count > 0) BuildHome(); } catch (System.Exception ex) { Log.Error("Island theme home", ex); }
+                    try { if (_forecast != null) PaintForecast(_forecast); } catch (System.Exception ex) { Log.Error("Island theme weather", ex); }
                 }
             }
         }

@@ -310,11 +310,9 @@ namespace IslandBar.Services.Voice
         {
             try
             {
-                if (File.Exists(HistoryPath))
-                {
-                    var list = JsonSerializer.Deserialize<List<ChatTurn>>(File.ReadAllText(HistoryPath));
-                    if (list != null) History.AddRange(list.TakeLast(200));
-                }
+                var list = SafeFile.Read(HistoryPath, text => JsonSerializer.Deserialize<List<ChatTurn>>(text), out _, out string note);
+                if (note != null) Log.Write("Voice: " + note);
+                if (list != null) History.AddRange(list.TakeLast(200));
             }
             catch (Exception ex) { Log.Error("Voice.LoadHistory", ex); }
         }
@@ -323,8 +321,7 @@ namespace IslandBar.Services.Voice
         {
             try
             {
-                Directory.CreateDirectory(Path.GetDirectoryName(HistoryPath));
-                File.WriteAllText(HistoryPath, JsonSerializer.Serialize(History.TakeLast(200).ToList(),
+                SafeFile.WriteLater(HistoryPath, JsonSerializer.Serialize(History.TakeLast(200).ToList(),
                     new JsonSerializerOptions { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping }));
             }
             catch { }
@@ -389,7 +386,7 @@ namespace IslandBar.Services.Voice
             try
             {
                 var list = Reminders.Select(r => new SavedReminder { Id = r.Id, Text = r.Text, Due = r.Due, IsTimer = r.IsTimer, Cloud = r.Cloud }).ToList();
-                File.WriteAllText(RemindersPath, JsonSerializer.Serialize(list));
+                SafeFile.WriteLater(RemindersPath, JsonSerializer.Serialize(list));
             }
             catch (Exception ex) { Log.Write("Reminders: 存檔失敗 " + ex.Message); }
         }
@@ -398,8 +395,9 @@ namespace IslandBar.Services.Voice
         {
             try
             {
-                if (!File.Exists(RemindersPath)) return;
-                var list = JsonSerializer.Deserialize<List<SavedReminder>>(File.ReadAllText(RemindersPath)) ?? new List<SavedReminder>();
+                var list = SafeFile.Read(RemindersPath, text => JsonSerializer.Deserialize<List<SavedReminder>>(text), out _, out string note);
+                if (note != null) Log.Write("Reminders: " + note);
+                if (list == null) return;
                 var now = DateTime.Now;
                 foreach (var sr in list)
                 {

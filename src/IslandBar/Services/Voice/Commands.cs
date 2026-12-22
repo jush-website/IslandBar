@@ -53,7 +53,7 @@ namespace IslandBar.Services.Voice
         }
 
         private static string Norm(string s) =>
-            Regex.Replace((s ?? "").ToLowerInvariant(), @"[\s，。、！？!?,.「」『』""'：:；;～~…]+", "");
+            Regex.Replace((s ?? "").ToLowerInvariant(), @"[\s，。、！？!?,「」『』""'：:；;～~…]|(?<!\d)\.|\.(?!\d)", "");   // 「2.5 小時」的小數點要留著
 
         private static string StripPolite(string t)
         {
@@ -456,7 +456,7 @@ namespace IslandBar.Services.Voice
             if (DryRun) { Log.Write("Voice（測試）: 打開 " + exe + " " + url); return true; }
             try
             {
-                Process.Start(new ProcessStartInfo(exe, "\"" + url + "\"") { UseShellExecute = true });
+                using var p = Process.Start(new ProcessStartInfo(exe, "\"" + url + "\"") { UseShellExecute = true });
                 Log.Write("Voice: 用 " + exe + " 開啟 " + SafeTarget(url));
                 return true;
             }
@@ -473,10 +473,9 @@ namespace IslandBar.Services.Voice
             if (DryRun) { Log.Write("Voice（測試）: 打開 " + target); return true; }
             try
             {
-                if (target.StartsWith("shell:", StringComparison.OrdinalIgnoreCase))
-                    Process.Start(new ProcessStartInfo("explorer.exe", target) { UseShellExecute = true });
-                else
-                    Process.Start(new ProcessStartInfo(target) { UseShellExecute = true });
+                using var p = Process.Start(target.StartsWith("shell:", StringComparison.OrdinalIgnoreCase)
+                    ? new ProcessStartInfo("explorer.exe", target) { UseShellExecute = true }
+                    : new ProcessStartInfo(target) { UseShellExecute = true });
                 Log.Write("Voice: 開啟 " + SafeTarget(target));
                 return true;
             }
@@ -503,14 +502,17 @@ namespace IslandBar.Services.Voice
             const string digits = "零一二三四五六七八九";
             int total = 0, cur = 0;
             bool any = false;
-            foreach (char c in s)
+            for (int i = 0; i < s.Length; i++)
             {
+                char c = s[i];
                 int d = c == '兩' ? 2 : digits.IndexOf(c);
                 if (d >= 0) { cur = d; any = true; continue; }
                 if (c == '十') { total += (cur == 0 ? 1 : cur) * 10; cur = 0; any = true; continue; }
                 if (c == '百') { total += (cur == 0 ? 1 : cur) * 100; cur = 0; any = true; continue; }
                 return null;
             }
+            // 「一百五」＝150（「一百零五」才是 105）
+            if (cur > 0 && s.Length >= 2 && s[^2] == '百') cur *= 10;
             return any ? total + cur : null;
         }
 
@@ -520,13 +522,14 @@ namespace IslandBar.Services.Voice
             d = TimeSpan.Zero;
             s = Norm(s);
             if (Regex.IsMatch(s, @"^半(個)?(小時|鐘頭)$")) { d = TimeSpan.FromMinutes(30); return true; }
-            var ms = Regex.Matches(s, @"(\d+(?:\.\d+)?|[零一二兩三四五六七八九十百]+)(個)?(半)?(小時|鐘頭|hours?|h|分鐘|分|minutes?|mins?|秒鐘|秒|seconds?|secs?|s)");
+            var ms = Regex.Matches(s, @"(\d+(?:\.\d+)?|[零一二兩三四五六七八九十百]+)(個)?(半)?(小時|鐘頭|hours?|h|分鐘|分|minutes?|mins?|秒鐘|秒|seconds?|secs?|s)(半)?");
             foreach (Match m in ms)
             {
                 string num = m.Groups[1].Value;
                 double v = double.TryParse(num, NumberStyles.Float, CultureInfo.InvariantCulture, out double dv) ? dv : ParseNumber(num) ?? -1;
                 if (v < 0) continue;
                 if (m.Groups[3].Success && m.Groups[3].Value == "半") v += 0.5;
+                if (m.Groups[5].Success) v += 0.5;   // 「兩小時半」「三分鐘半」
                 string u = m.Groups[4].Value;
                 if (u.StartsWith("小") || u.StartsWith("鐘") || u.StartsWith("h")) d += TimeSpan.FromHours(v);
                 else if (u.StartsWith("分") || u.StartsWith("min")) d += TimeSpan.FromMinutes(v);

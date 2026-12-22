@@ -3,7 +3,7 @@
   <!-- IslandBar for Linux desktops: monitoring only (CPU / RAM / disk / network, NVIDIA GPU, temperatures & fans, NVIDIA PAIR). -->
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <TargetFramework>net8.0</TargetFramework>
+    <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>disable</ImplicitUsings>
     <Nullable>disable</Nullable>
     <LangVersion>latest</LangVersion>

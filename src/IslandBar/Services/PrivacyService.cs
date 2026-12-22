@@ -12,7 +12,7 @@ namespace IslandBar.Services
     /// </summary>
     public static class PrivacyService
     {
-        private const string Root = @"Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore";
+        internal const string Root = @"Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore";
 
         public static List<string> InUse(string capability) // "microphone" / "webcam"
         {

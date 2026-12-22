@@ -1,6 +1,7 @@
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Net.Http;
 using System.Reflection;
 using System.Text.Json;
@@ -13,6 +14,8 @@ namespace IslandBar.Services
         public Version Version { get; set; }
         public string Tag { get; set; } = "";
         public string MsiUrl { get; set; }
+        /// <summary>GitHub 記的安裝檔 SHA-256（小寫十六進位）；問不到就是 null</summary>
+        public string MsiSha256 { get; set; }
         public string PageUrl { get; set; } = "";
     }
 
@@ -153,6 +156,7 @@ namespace IslandBar.Services
                     if (name.EndsWith(".msi", StringComparison.OrdinalIgnoreCase))
                     {
                         info.MsiUrl = a.GetProperty("browser_download_url").GetString();
+                        if (a.TryGetProperty("digest", out var dg) && dg.ValueKind == JsonValueKind.String) info.MsiSha256 = Sha256Of(dg.GetString());
                         break;
                     }
                 }
@@ -188,6 +192,16 @@ namespace IslandBar.Services
             _ => ex.GetType().Name + "：" + ex.Message
         };
 
+        /// <summary>「sha256:abc…」→「abc…」；格式不對傳回 null</summary>
+        internal static string Sha256Of(string digest)
+        {
+            const string prefix = "sha256:";
+            if (digest == null || !digest.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) return null;
+            string hex = digest.Substring(prefix.Length).Trim().ToLowerInvariant();
+            return hex.Length == 64 && hex.All(Uri.IsHexDigit) ? hex : null;
+        }
+
+        /// <summary>下載安裝檔；跟 GitHub 記的 SHA-256 不一樣（下載不完整、被改過）就丟掉，不會拿去安裝</summary>
         public static async Task<string> DownloadAsync(UpdateInfo info)
         {
             string path = Path.Combine(Path.GetTempPath(), $"IslandBar-Setup-{info.Version}.msi");
@@ -199,6 +213,18 @@ namespace IslandBar.Services
                 using var src = await resp.Content.ReadAsStreamAsync();
                 using var dst = File.Create(tmp);
                 await src.CopyToAsync(dst);
+            }
+            if (info.MsiSha256 != null)
+            {
+                string actual;
+                using (var fs = File.OpenRead(tmp)) actual = Convert.ToHexString(await System.Security.Cryptography.SHA256.HashDataAsync(fs)).ToLowerInvariant();
+                if (actual != info.MsiSha256)
+                {
+                    try { File.Delete(tmp); } catch { }
+                    Log.Write($"Update: 安裝檔驗證失敗（應該是 {info.MsiSha256}，拿到 {actual}）");
+                    throw new InvalidDataException("安裝檔下載不完整，已經丟掉");
+                }
+                Log.Write("Update: 安裝檔驗證通過");
             }
 
             if (File.Exists(path)) File.Delete(path);
@@ -214,9 +240,9 @@ namespace IslandBar.Services
             string exe = Environment.ProcessPath ?? "";
             string script =
                 $"$p = Start-Process msiexec.exe -ArgumentList '/i \"{Ps(msiPath)}\" /passive /norestart /l*v \"{Ps(InstallLogPath)}\"' -Wait -PassThru; " +
-                $"if ($p.ExitCode -ne 0 -and $p.ExitCode -ne 3010) {{ Start-Sleep -Seconds 1; Start-Process \"{Ps(exe)}\" -ArgumentList '--update-failed', $p.ExitCode }}";
+                $"if ($p.ExitCode -ne 0 -and $p.ExitCode -ne 3010) {{ Start-Sleep -Seconds 1; Start-Process '{Ps(exe)}' -ArgumentList '--update-failed', $p.ExitCode }}";
             Log.Write("Update: run installer " + msiPath);
-            Process.Start(new ProcessStartInfo("powershell.exe",
+            using var p = Process.Start(new ProcessStartInfo("powershell.exe",
                 "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -Command \"" + script.Replace("\"", "\\\"") + "\"")
             {
                 UseShellExecute = false,
@@ -240,9 +266,54 @@ namespace IslandBar.Services
             _ => "錯誤碼 " + code
         };
 
-        public static void OpenReleasesPage(string url = null)
+        /// <summary>
+        /// 清掉以前更新留下來的東西：裝完的安裝檔（一個 80 MB），以及單一檔案版每一版各解壓一份的元件
+        /// （%TEMP%\.net\IslandBar\版本）。正在用的那一份不動。
+        /// </summary>
+        public static void CleanLeftovers()
         {
-            try { Process.Start(new ProcessStartInfo(url ?? ReleasesPage) { UseShellExecute = true }); } catch { }
+            long bytes = 0;
+            int count = 0;
+            try
+            {
+                string temp = Path.GetTempPath();
+                foreach (var f in new DirectoryInfo(temp).EnumerateFiles("IslandBar-Setup-*.msi*"))
+                {
+                    if (DateTime.UtcNow - f.LastWriteTimeUtc < TimeSpan.FromMinutes(30)) continue;   // 可能正在下載、正在裝
+                    long len = f.Length;
+                    try { f.Delete(); bytes += len; count++; } catch { }
+                }
+                var bundle = new DirectoryInfo(Path.Combine(temp, ".net", "IslandBar"));
+                if (bundle.Exists && !bundle.Attributes.HasFlag(FileAttributes.ReparsePoint))
+                {
+                    string inUse = ExtractDir() ?? "";
+                    foreach (var d in bundle.EnumerateDirectories())
+                    {
+                        if (d.Attributes.HasFlag(FileAttributes.ReparsePoint) || inUse.StartsWith(d.FullName, StringComparison.OrdinalIgnoreCase)) continue;
+                        if (DateTime.UtcNow - d.CreationTimeUtc < TimeSpan.FromMinutes(30)) continue;
+                        try
+                        {
+                            long len = d.EnumerateFiles("*", SearchOption.AllDirectories).Sum(x => x.Length);
+                            d.Delete(true);
+                            bytes += len;
+                            count++;
+                        }
+                        catch { }   // 別的 IslandBar（例如免安裝版）正在用：留著
+                    }
+                }
+                if (count > 0) Log.Write($"Update: 清掉舊版留下的 {count} 個項目，{bytes / 1048576.0:0} MB");
+            }
+            catch (Exception ex) { Log.Error("Update.CleanLeftovers", ex); }
         }
+
+        /// <summary>這個程序用的解壓縮資料夾（單一檔案版才有）</summary>
+        private static string ExtractDir()
+        {
+            string root = Path.Combine(Path.GetTempPath(), ".net", "IslandBar");
+            var dirs = (AppContext.GetData("NATIVE_DLL_SEARCH_DIRECTORIES") as string ?? "").Split(Path.PathSeparator);
+            return dirs.Select(d => d.TrimEnd('\\', '/')).FirstOrDefault(d => d.StartsWith(root, StringComparison.OrdinalIgnoreCase));
+        }
+
+        public static void OpenReleasesPage(string url = null) => Shell.Open(url ?? ReleasesPage);
     }
 }

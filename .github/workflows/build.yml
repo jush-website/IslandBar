@@ -19,7 +19,7 @@ jobs:
 
       - uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: '8.0.x'
+          dotnet-version: '10.0.x'
 
       - name: Publish Linux (x64 / arm64)
         shell: bash
@@ -53,7 +53,7 @@ jobs:
 
       - uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: '8.0.x'
+          dotnet-version: '10.0.x'
 
       - name: Version
         id: ver
@@ -70,12 +70,26 @@ jobs:
           "publish=$publish" >> $env:GITHUB_OUTPUT
           Write-Host "version=$v publish=$publish"
 
-      - name: Publish IslandBar.exe
+      - name: Unit tests
         shell: pwsh
         run: |
-          dotnet publish src/IslandBar/IslandBar.csproj -c Release -r win-x64 --self-contained true `
-            -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:DebugType=none `
-            -p:Version=${{ steps.ver.outputs.version }} -o publish 2>&1 | Tee-Object -FilePath build.log
+          tzutil /s "Taipei Standard Time"
+          dotnet test tests/IslandBar.Tests/IslandBar.Tests.csproj -c Release --nologo -v q 2>&1 | Tee-Object -FilePath test.log
+          if ($LASTEXITCODE -ne 0) {
+            Select-String -Path test.log -Pattern '\[FAIL\]|: error ' | Select-Object -First 40 | ForEach-Object { Write-Host ("::error::" + $_.Line.Trim()) }
+            exit 1
+          }
+
+      # 安裝版：一個不壓縮的 exe＋幾個原生元件放旁邊（開得快、記憶體少一半以上；更新換到一半時也不會跳出「要先安裝 .NET」的錯誤視窗）
+      # 免安裝版：全部包成一個壓縮的 exe（好帶著走，但開啟時要在記憶體裡解壓縮）
+      - name: Publish IslandBar
+        shell: pwsh
+        run: |
+          $common = 'src/IslandBar/IslandBar.csproj', '-c', 'Release', '-r', 'win-x64', '--self-contained', 'true', '-p:DebugType=none', '-p:Version=${{ steps.ver.outputs.version }}'
+          dotnet publish @common -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=false -o publish 2>&1 | Tee-Object -FilePath build.log
+          if ($LASTEXITCODE -eq 0) {
+            dotnet publish @common -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -o publish-portable 2>&1 | Tee-Object -FilePath build.log -Append
+          }
           if ($LASTEXITCODE -ne 0) {
             Select-String -Path build.log -Pattern ': error |error NU|error MSB|warning NU' | Select-Object -First 40 |
               ForEach-Object { Write-Host ("::error::" + $_.Line.Trim()) }
@@ -99,8 +113,8 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force out | Out-Null
           Copy-Item dist\*.msi out\IslandBar-Setup-${{ steps.ver.outputs.version }}.msi
-          Copy-Item publish\IslandBar.exe out\IslandBar-portable.exe
-          Get-ChildItem out | Format-Table Name, Length
+          Copy-Item publish-portable\IslandBar.exe out\IslandBar-portable.exe
+          Get-ChildItem publish, out | Format-Table Name, Length
 
       - uses: actions/download-artifact@v4
         with:

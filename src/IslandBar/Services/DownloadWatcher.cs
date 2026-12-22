@@ -36,8 +36,14 @@ namespace IslandBar.Services
             _fsw.Created += (s, e) => Touch(e.FullPath);
             _fsw.Renamed += (s, e) => Touch(e.FullPath);
             _fsw.Changed += (s, e) => { lock (_pending) if (_pending.ContainsKey(e.FullPath)) _pending[e.FullPath] = DateTime.UtcNow; };
+            _fsw.Error += (s, e) =>
+            {
+                // 一次太多檔案、或磁碟被拔掉：重新開始監看，不然之後都不會再通知
+                Log.Write("Downloads: 監看中斷（" + e.GetException()?.Message + "），重新開始");
+                Task.Delay(5000).ContinueWith(_ => { if (_fsw == null) return; try { Stop(); Start(); } catch (Exception ex) { Log.Error("Downloads.Restart", ex); } });
+            };
             _fsw.EnableRaisingEvents = true;
-            _timer = new Timer(_ => Check(), null, 1000, 1000);
+            _timer = new Timer(_ => Check(), null, Timeout.Infinite, Timeout.Infinite);   // 有新檔案才開始看，平常不用每秒醒來
             Log.Write("Downloads: watching " + Folder);
         }
 
@@ -57,9 +63,23 @@ namespace IslandBar.Services
             string name = Path.GetFileName(path);
             if (TempExt.Contains(ext) || name.StartsWith("~$") || name.StartsWith(".") || name.EndsWith(".ini", StringComparison.OrdinalIgnoreCase)) return;
             lock (_pending) _pending[path] = DateTime.UtcNow;
+            Again();
         }
 
+        private void Again() { try { _timer?.Change(1000, Timeout.Infinite); } catch (ObjectDisposedException) { } }
+
         private void Check()
+        {
+            try { CheckCore(); }
+            finally
+            {
+                bool more;
+                lock (_pending) more = _pending.Count > 0;
+                if (more) Again();
+            }
+        }
+
+        private void CheckCore()
         {
             List<string> ready;
             lock (_pending)

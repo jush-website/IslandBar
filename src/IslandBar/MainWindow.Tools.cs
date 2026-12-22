@@ -96,8 +96,9 @@ namespace IslandBar
                 {
                     case "image":
                         _ignoreClip = false;
-                        Clipboard.SetImage(bmp);
-                        ShowHud(GText, null, null, $"已複製圖片 {bmp.PixelWidth}×{bmp.PixelHeight}", TimeSpan.FromSeconds(3));
+                        if (!bmp.IsFrozen && bmp.CanFreeze) bmp.Freeze();
+                        bool copied = await ClipboardWriter.SetImageAsync(bmp);
+                        ShowHud(GText, null, null, copied ? $"已複製圖片 {bmp.PixelWidth}×{bmp.PixelHeight}" : "複製失敗：剪貼簿正被別的程式佔用，請再試一次", TimeSpan.FromSeconds(3));
                         return;
                     case "save":
                         SaveSnip(bmp);
@@ -157,11 +158,7 @@ namespace IslandBar
             ShowHud(GText, null, null, "已存檔：" + Path.GetFileName(dlg.FileName), TimeSpan.FromSeconds(3));
         }
 
-        private static void OpenUrl(string url)
-        {
-            try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true }); }
-            catch (Exception ex) { Log.Error("OpenUrl", ex); }
-        }
+        private static void OpenUrl(string url) => Shell.Open(url);
 
         /// <summary>把一段文字丟給「畫面翻譯」的同一套 AI 翻譯（結果顯示在摘要小卡）</summary>
         public async Task TranslateTextAsync(string text)

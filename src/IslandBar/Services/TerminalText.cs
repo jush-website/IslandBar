@@ -124,6 +124,7 @@ namespace IslandBar.Services
 
         [DllImport("kernel32.dll", SetLastError = true)] private static extern bool AttachConsole(uint pid);
         [DllImport("kernel32.dll")] private static extern bool FreeConsole();
+        [DllImport("kernel32.dll")] private static extern bool SetConsoleCtrlHandler(IntPtr handler, bool add);
         [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
         private static extern IntPtr CreateFile(string name, uint access, uint share, IntPtr sec, uint disp, uint flags, IntPtr tmpl);
         [DllImport("kernel32.dll")] private static extern bool CloseHandle(IntPtr h);
@@ -141,6 +142,7 @@ namespace IslandBar.Services
             lock (ConsoleLock)
             {
                 FreeConsole();
+                SetConsoleCtrlHandler(IntPtr.Zero, true);   // 附加的這一下如果剛好有人按 Ctrl+C，不要連 IslandBar 一起結束
                 if (!AttachConsole(pid)) throw new InvalidOperationException("無法附加到主控台（錯誤 " + Marshal.GetLastWin32Error() + "）");
                 try
                 {
@@ -173,7 +175,7 @@ namespace IslandBar.Services
         }
 
         /// <summary>統一換行、去掉每行結尾空白、去掉最後的空行</summary>
-        private static string Clean(string t)
+        internal static string Clean(string t)
         {
             var lines = t.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n').Select(l => l.TrimEnd()).ToList();
             while (lines.Count > 0 && lines[^1].Replace("\u0001", "").Length == 0) lines.RemoveAt(lines.Count - 1);

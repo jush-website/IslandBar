@@ -137,8 +137,10 @@ namespace IslandBar
         /// <summary>設定改變時呼叫</summary>
         public void ApplyFeatureSettings()
         {
+            SyncWindowHook();
             RegisterSummaryHotkey();
             if (!_featuresStarted) return;
+            Task.Run(CheckPrivacy);   // 指示燈開關可能剛改了
             ApplyDownloadWatcher();
             UpdateShelfTab();
             UpdateCompactStatus();
@@ -191,10 +193,10 @@ namespace IslandBar
         private void UpdateCompactStatus()
         {
             var parts = new List<(string text, Color color)>();
-            if (!_net.State.Online) parts.Add(("⚠ 沒有網路", Color.FromRgb(0xFF, 0x45, 0x3A)));
+            if (!_net.State.Online) parts.Add(("⚠ 沒有網路", Clear(Color.FromRgb(0xFF, 0x45, 0x3A))));
             int shelf = _settings.ShelfFiles?.Count ?? 0;
-            if (_recording != null) parts.Insert(0, ("● 錄影 " + RecordingElapsedText, Color.FromRgb(0xFF, 0x45, 0x3A)));
-            if (_micMuted && _settings.MicMuteIndicator) parts.Insert(0, ("麥克風靜音", Color.FromRgb(0xFF, 0x6B, 0x6B)));
+            if (_recording != null) parts.Insert(0, ("● 錄影 " + RecordingElapsedText, Clear(Color.FromRgb(0xFF, 0x45, 0x3A))));
+            if (_micMuted && _settings.MicMuteIndicator) parts.Insert(0, ("麥克風靜音", Clear(Color.FromRgb(0xFF, 0x6B, 0x6B))));
             if (shelf > 0) parts.Add(($"暫存 {shelf}", InkC(0xB0)));
 
             string sig = string.Join("|", parts.Select(p => p.text));
@@ -244,11 +246,7 @@ namespace IslandBar
             Peek(TimeSpan.FromSeconds(6));
         }
 
-        private static void RevealInExplorer(string path)
-        {
-            try { Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{path}\"") { UseShellExecute = true }); }
-            catch (Exception ex) { Log.Error("Reveal", ex); }
-        }
+        private static void RevealInExplorer(string path) => Shell.Reveal(path);
 
         private static string FormatBytes(long b) =>
             b >= 1L << 30 ? $"{b / (double)(1L << 30):0.0} GB" : b >= 1 << 20 ? $"{b / (double)(1 << 20):0.0} MB" : $"{Math.Max(1, b / 1024)} KB";
@@ -435,10 +433,27 @@ namespace IslandBar
                 _shellMsg = RegisterWindowMessage("SHELLHOOK");
                 RegisterShellHookWindow(_hwnd);
                 _hwndSource?.AddHook(NotifyWndProc);
-                _winHookProc = OnWinEvent;
-                _winHook = SetWinEventHook(EVENT_OBJECT_SHOW, EVENT_OBJECT_SHOW, IntPtr.Zero, _winHookProc, 0, 0, WINEVENT_OUTOFCONTEXT);
+                SyncWindowHook();
             }
             catch (Exception ex) { Log.Error("AppNotify.Start", ex); }
+        }
+
+        /// <summary>「電腦上任何視窗一出現就通知我」：只有開了燈效邊框、而且有要注意的程式才掛，沒用到就不要一直被叫醒</summary>
+        private void SyncWindowHook()
+        {
+            if (_shellMsg == 0) return;
+            bool want = _settings.RgbNotify && _settings.RgbApps != null && _settings.RgbApps.Count > 0;
+            if (want == (_winHook != IntPtr.Zero)) return;
+            if (want)
+            {
+                _winHookProc ??= OnWinEvent;
+                _winHook = SetWinEventHook(EVENT_OBJECT_SHOW, EVENT_OBJECT_SHOW, IntPtr.Zero, _winHookProc, 0, 0, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
+            }
+            else
+            {
+                UnhookWinEvent(_winHook);
+                _winHook = IntPtr.Zero;
+            }
         }
 
         private void StopAppNotify()
@@ -522,6 +537,7 @@ namespace IslandBar
             try
             {
                 if (idObject != 0 || hwnd == IntPtr.Zero || hwnd == _hwnd) return;
+                using var perf = Perf.Track("新視窗");
                 if (!_settings.RgbNotify || _settings.RgbApps == null || _settings.RgbApps.Count == 0) return;
                 if (GetAncestor(hwnd, 2) != hwnd || !IsWindowVisible(hwnd)) return;   // GA_ROOT：只看最上層視窗
                 // 先用便宜的大小檢查：通知小視窗通常很小，主視窗開起來不算
@@ -611,7 +627,7 @@ namespace IslandBar
             if (_boosting) return null;
             _boosting = true;
             BoostText.Text = "加速中…";
-            RaiseDataChanged();
+            RaiseDataChanged("boost");
             ShowHud(GBoost, null, null, "加速中…", TimeSpan.FromMinutes(2));
             try
             {
@@ -638,7 +654,7 @@ namespace IslandBar
             {
                 _boosting = false;
                 BoostText.Text = "一鍵加速";
-                RaiseDataChanged();   // 桌面小工具更新「加速中／上次加速」
+                RaiseDataChanged("boost");   // 桌面小工具更新「加速中／上次加速」
             }
         }
 

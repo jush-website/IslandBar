@@ -55,30 +55,54 @@ namespace IslandBar
         private static volatile DispatcherOperation _curOp;
         private static long _curOpStart;
 
+        /// <summary>工作的名字；計時器要再往下找是哪一個 Tick 處理常式</summary>
         private static string DescribeOp(DispatcherOperation op)
         {
             if (op == null) return "沒有正在執行的工作（可能卡在 Windows 訊息或畫面繪製）";
-            static string Name(Delegate d) => d == null ? "?" : $"{d.Method.DeclaringType?.Name}.{d.Method.Name}";
+            static string Name(Delegate d) => d == null ? "?" : $"{d.Method.DeclaringType?.DeclaringType?.Name ?? d.Method.DeclaringType?.Name}.{d.Method.Name}";
             try
             {
-                var flags = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+                const System.Reflection.BindingFlags flags = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
                 var method = typeof(DispatcherOperation).GetField("_method", flags)?.GetValue(op) as Delegate;
                 string s = $"{op.Priority} {Name(method)}";
-                // 計時器：再往下找是哪個 Tick 處理常式
-                if (method?.Target is DispatcherTimer timer &&
-                    typeof(DispatcherTimer).GetField("Tick", flags)?.GetValue(timer) is EventHandler tick)
-                    s += " → " + string.Join(", ", tick.GetInvocationList().Select(Name));
+                // DispatcherTimer 送出的是共用的靜態方法，計時器本身放在參數裡（舊版 .NET 則是 method.Target）
+                var timer = method?.Target as DispatcherTimer ?? typeof(DispatcherOperation).GetField("_args", flags)?.GetValue(op) as DispatcherTimer;
+                if (timer != null && typeof(DispatcherTimer).GetField("Tick", flags)?.GetValue(timer) is EventHandler tick)
+                    s += $" → 每 {timer.Interval.TotalMilliseconds:0} ms 的 " + string.Join(", ", tick.GetInvocationList().Select(Name));
                 return s;
             }
             catch { return op.Priority.ToString(); }
         }
+
+        // 畫面執行緒上做太久的工作（還不到「卡住」，但會讓畫面頓一下）：記下來，同一個工作 10 分鐘內只寫一次
+        private const int SlowOpMs = 400;
+        private static readonly System.Collections.Generic.Dictionary<string, (long at, int more)> SlowLogged = new System.Collections.Generic.Dictionary<string, (long, int)>();
+
+        private static void OnOpDone(DispatcherOperation op)
+        {
+            long ms = Environment.TickCount64 - Interlocked.Read(ref _curOpStart);
+            if (ReferenceEquals(_curOp, op)) _curOp = null;
+            if (ms < SlowOpMs || Environment.TickCount64 - _startedAt < 20000) return;   // 剛開起來時本來就忙
+            try
+            {
+                string name = DescribeOp(op);
+                long now = Environment.TickCount64;
+                if (SlowLogged.TryGetValue(name, out var l) && now - l.at < 600_000) { SlowLogged[name] = (l.at, l.more + 1); return; }
+                SlowLogged[name] = (now, 0);
+                if (SlowLogged.Count > 100) SlowLogged.Clear();
+                Log.Write($"UI 工作花了 {ms} ms：{name}" + (l.more > 0 ? $"（這段時間另外還有 {l.more} 次）" : ""));
+            }
+            catch { }
+        }
+
+        private static readonly long _startedAt = Environment.TickCount64;
 
         private static void StartWatchdog(Dispatcher ui)
         {
             try
             {
                 ui.Hooks.OperationStarted += (s, e) => { _curOp = e.Operation; Interlocked.Exchange(ref _curOpStart, Environment.TickCount64); };
-                ui.Hooks.OperationCompleted += (s, e) => { if (ReferenceEquals(_curOp, e.Operation)) _curOp = null; };
+                ui.Hooks.OperationCompleted += (s, e) => OnOpDone(e.Operation);
                 ui.Hooks.OperationAborted += (s, e) => { if (ReferenceEquals(_curOp, e.Operation)) _curOp = null; };
             }
             catch (Exception ex) { Log.Error("Watchdog.Hooks", ex); }
@@ -101,7 +125,7 @@ namespace IslandBar
                         lastLoggedHang = silent;
                         var op = _curOp;
                         long opSec = op != null ? (Environment.TickCount64 - Interlocked.Read(ref _curOpStart)) / 1000 : 0;
-                        Log.Write($"Watchdog: UI 已經 {silent / 1000} 秒沒有回應；正在執行：{DescribeOp(op)}" + (op != null ? $"（{opSec} 秒）" : ""));
+                        Log.Write($"Watchdog: UI 已經 {silent / 1000} 秒沒有回應；正在執行：{DescribeOp(op)}" + (op != null ? $"（{opSec} 秒）" : "") + (Perf.Step is string step ? $"；做到：{step}" : ""));
                     }
                     // 電腦睡眠喚醒時 TickCount 會跳，所以要連續超過才算
                     if (silent > 45000)
@@ -133,12 +157,14 @@ namespace IslandBar
         {
             if (_restarting) return;
             _restarting = true;
+            SafeFile.FlushAll(1500);   // 還沒寫完的設定、提醒先寫完
             try
             {
                 string exe = Environment.ProcessPath;
                 if (string.IsNullOrEmpty(exe)) return;
                 Process.Start(new ProcessStartInfo(exe, $"--wait-pid {Environment.ProcessId} --restarted {reason}") { UseShellExecute = false });
                 Log.Write("Relaunch: " + reason);
+                Log.Flush();
             }
             catch (Exception ex) { Log.Error("Relaunch", ex); }
         }
@@ -227,8 +253,16 @@ namespace IslandBar
                 try
                 {
                     using var p = Process.GetCurrentProcess();
-                    Log.Write($"Health: 記憶體 {p.WorkingSet64 / 1048576} MB（私有 {p.PrivateMemorySize64 / 1048576} MB，GC {GC.GetTotalMemory(false) / 1048576} MB）" +
+                    // 這段時間平均用掉幾 % 的一個核心
+                    var cpu = p.TotalProcessorTime;
+                    long at = Environment.TickCount64;
+                    string cpuText = _cpuAt > 0 && at > _cpuAt ? $"CPU 平均 {(cpu - _cpuTime).TotalMilliseconds * 100 / (at - _cpuAt):0.0}%，" : "";
+                    _cpuTime = cpu;
+                    _cpuAt = at;
+                    Log.Write($"Health: {cpuText}記憶體 {p.WorkingSet64 / 1048576} MB（私有 {p.PrivateMemorySize64 / 1048576} MB，GC {GC.GetTotalMemory(false) / 1048576} MB）" +
                               $"，控制代碼 {p.HandleCount}，執行緒 {p.Threads.Count}，GDI/USER {GuiResources(p.Handle)}");
+                    string busy = Perf.Report();
+                    if (busy.Length > 0) Log.Write("Perf: " + busy);
                 }
                 catch { }
             }, null, TimeSpan.FromMinutes(5), TimeSpan.FromMinutes(30));
@@ -237,6 +271,8 @@ namespace IslandBar
         }
 
         private static System.Threading.Timer _heartbeat;
+        private static TimeSpan _cpuTime;
+        private static long _cpuAt;
 
         [DllImport("user32.dll")] private static extern int GetGuiResources(IntPtr hProcess, int uiFlags);
         private static string GuiResources(IntPtr h)

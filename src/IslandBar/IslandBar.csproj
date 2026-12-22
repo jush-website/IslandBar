@@ -2,7 +2,7 @@
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
     <SupportedOSPlatformVersion>10.0.19041.0</SupportedOSPlatformVersion>
     <UseWPF>true</UseWPF>
     <UseWindowsForms>true</UseWindowsForms>
@@ -11,21 +11,30 @@
     <LangVersion>latest</LangVersion>
     <AssemblyName>IslandBar</AssemblyName>
     <RootNamespace>IslandBar</RootNamespace>
+    <!-- 自己的進入點：hook、狀態列指令不用載入畫面元件（見 Program.cs） -->
+    <StartupObject>IslandBar.Program</StartupObject>
     <Version Condition="'$(Version)' == '' Or '$(Version)' == '1.0.0'">$([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)..\..\version.txt').Trim())</Version>
     <ApplicationIcon>Assets\island.ico</ApplicationIcon>
     <Product>IslandBar</Product>
     <Description>Dynamic Island for Windows</Description>
+    <!-- 介面只有中文：不用帶其他 12 種語言的元件訊息 -->
+    <SatelliteResourceLanguages>zh-Hant</SatelliteResourceLanguages>
+    <!-- 執行中一直收集「哪段程式最常用」再重新最佳化：大型伺服器才划算，常駐小工具只會多花 CPU（實測剛啟動的幾分鐘少約 4 成） -->
+    <TieredPGO>false</TieredPGO>
   </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="IslandBar.Tests" />
+  </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="NAudio.Wasapi" Version="2.2.1" />
     <PackageReference Include="org.k2fsa.sherpa.onnx" Version="2.0.1" />
-    <PackageReference Include="System.Diagnostics.PerformanceCounter" Version="8.0.1" />
     <PackageReference Include="PDFsharp" Version="6.1.1" />
     <PackageReference Include="PdfPig" Version="0.1.9" />
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.2792.45" />
     <PackageReference Include="QRCoder" Version="1.6.0" />
-    <PackageReference Include="System.Management" Version="8.0.0" />
+    <PackageReference Include="System.Management" Version="10.0.0" />
   </ItemGroup>
 
 </Project>

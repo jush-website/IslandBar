@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Linq;
@@ -68,7 +67,9 @@ namespace IslandBar.Services
         private DateTime _lastProbe = DateTime.MinValue;
         private double? _batteryW, _meterW, _raplW;
         private bool _dirty;
-        private PerformanceCounter[] _meterCounters, _raplCounters;
+        private PdhQuery _meterCounters, _raplCounters;
+        private Func<string, bool> _raplPick = n => false;
+        private bool _meterHasTotal;
         private bool _countersTried, _loggedReading, _detectStarted, _raplHasDram;
 
         /// <summary>自動偵測到的裝置（CPU、顯示卡、螢幕、硬碟、記憶體…）</summary>
@@ -197,7 +198,7 @@ namespace IslandBar.Services
                 }
                 _last = now;
             }
-            if (_dirty && (now - _lastSave).TotalSeconds >= 60) Save();
+            if (_dirty && (now - _lastSave).TotalMinutes >= 5) Save();   // 結束程式時也會存
         }
 
         private Day DayOf(DateTime date)
@@ -303,69 +304,49 @@ namespace IslandBar.Services
             if (!_countersTried)
             {
                 _countersTried = true;
-                _meterCounters = OpenCounters("Power Meter", n => true, true, out string meterInfo);
+                _meterCounters = OpenPower("Power Meter", out var meters);
+                _raplCounters = OpenPower("Energy Meter", out var rapl);
+                _meterHasTotal = meters.Contains("_Total");   // 有 _Total 就只看它，避免重複加
                 // Energy Meter（RAPL）：_Total 是全部加起來，PP0（核心）、PP1（內顯）又是 PKG（封裝）的一部分，會重複算。
                 // 有 PSYS（整個平台，筆電常見）就只看它；不然看 PKG＋DRAM
-                string[] rapl = RaplInstances();
-                Func<string, bool> pick = rapl.Any(n => n.EndsWith("_PSYS", StringComparison.OrdinalIgnoreCase))
-                    ? n => n.EndsWith("_PSYS", StringComparison.OrdinalIgnoreCase)
-                    : n => n.EndsWith("_PKG", StringComparison.OrdinalIgnoreCase) || n.EndsWith("_DRAM", StringComparison.OrdinalIgnoreCase);
-                _raplHasDram = rapl.Any(n => pick(n) && (n.EndsWith("_DRAM", StringComparison.OrdinalIgnoreCase) || n.EndsWith("_PSYS", StringComparison.OrdinalIgnoreCase)));
-                _raplCounters = OpenCounters("Energy Meter", pick, false, out string raplInfo);
-                Log.Write($"Energy: CPU「{CpuName}」估 {CpuTdp:0} W；Power Meter {meterInfo}；Energy Meter {raplInfo}");
+                _raplPick = PickRapl(rapl);
+                _raplHasDram = rapl.Any(n => _raplPick(n) && (n.EndsWith("_DRAM", StringComparison.OrdinalIgnoreCase) || n.EndsWith("_PSYS", StringComparison.OrdinalIgnoreCase)));
+                string Info(List<string> l) => l.Count == 0 ? "沒有" : string.Join(",", l.Take(8));
+                Log.Write($"Energy: CPU「{CpuName}」估 {CpuTdp:0} W；Power Meter {Info(meters)}；Energy Meter {Info(rapl)}");
             }
-            _meterW = ReadMilliwatts(_meterCounters);
-            _raplW = ReadMilliwatts(_raplCounters);
-            if (!_loggedReading && (_raplW.HasValue || _meterW.HasValue)) { _loggedReading = true; Log.Write($"Energy: 讀到 Power Meter {_meterW?.ToString("0.0") ?? "-"} W，RAPL {_raplW?.ToString("0.0") ?? "-"} W（{string.Join("+", _raplCounters?.Select(c => c.InstanceName) ?? Array.Empty<string>())}）"); }
+            _meterW = ReadMilliwatts(_meterCounters, n => _meterHasTotal ? n == "_Total" : true);
+            _raplW = ReadMilliwatts(_raplCounters, _raplPick);
+            if (!_loggedReading && (_raplW.HasValue || _meterW.HasValue)) { _loggedReading = true; Log.Write($"Energy: 讀到 Power Meter {_meterW?.ToString("0.0") ?? "-"} W，RAPL {_raplW?.ToString("0.0") ?? "-"} W"); }
             if (_meterW is <= 1 or > 3000) _meterW = null;
             if (_raplW is <= 0.5 or > 1000) _raplW = null;
         }
 
-        private static string[] RaplInstances()
+        /// <summary>RAPL 的執行個體要加哪幾個</summary>
+        internal static Func<string, bool> PickRapl(IEnumerable<string> names) =>
+            names.Any(n => n.EndsWith("_PSYS", StringComparison.OrdinalIgnoreCase))
+                ? n => n.EndsWith("_PSYS", StringComparison.OrdinalIgnoreCase)
+                : n => n.EndsWith("_PKG", StringComparison.OrdinalIgnoreCase) || n.EndsWith("_DRAM", StringComparison.OrdinalIgnoreCase);
+
+        /// <summary>打開某個效能計數器分類的「Power」（毫瓦），順便列出有哪些執行個體；沒有就是 null</summary>
+        private static PdhQuery OpenPower(string category, out List<string> names)
         {
-            try { return PerformanceCounterCategory.Exists("Energy Meter") ? new PerformanceCounterCategory("Energy Meter").GetInstanceNames() : Array.Empty<string>(); }
-            catch { return Array.Empty<string>(); }
+            var list = new List<string>();
+            names = list;
+            var q = PdhQuery.Open($@"\{category}(*)\Power");
+            if (q == null) return null;
+            q.Collect();
+            q.Read(0, (n, v) => list.Add(n));
+            if (list.Count > 0) return q;
+            q.Dispose();
+            return null;
         }
 
-        /// <summary>打開某個效能計數器分類裡每個執行個體的「Power」（毫瓦）</summary>
-        private static PerformanceCounter[] OpenCounters(string category, Func<string, bool> pick, bool useTotal, out string info)
+        private static double? ReadMilliwatts(PdhQuery q, Func<string, bool> pick)
         {
-            info = "沒有";
-            try
-            {
-                if (!PerformanceCounterCategory.Exists(category)) return null;
-                var cat = new PerformanceCounterCategory(category);
-                var names = cat.GetInstanceNames();
-                info = names.Length == 0 ? "沒有執行個體" : string.Join(",", names.Take(8));
-                // 有 _Total 就只看 _Total，避免重複加
-                var chosen = useTotal && names.Contains("_Total") ? new[] { "_Total" } : names.Where(n => n != "_Total" && pick(n)).ToArray();
-                var list = new List<PerformanceCounter>();
-                foreach (var n in chosen)
-                {
-                    try
-                    {
-                        if (!cat.CounterExists("Power")) break;
-                        var c = new PerformanceCounter(category, "Power", n, true);
-                        c.NextValue();
-                        list.Add(c);
-                    }
-                    catch { }
-                }
-                return list.Count > 0 ? list.ToArray() : null;
-            }
-            catch (Exception ex) { info = "讀不到（" + ex.Message + "）"; return null; }
-        }
-
-        private static double? ReadMilliwatts(PerformanceCounter[] cs)
-        {
-            if (cs == null) return null;
-            try
-            {
-                double sum = 0;
-                foreach (var c in cs) sum += c.NextValue();
-                return sum > 0 ? sum / 1000.0 : null;
-            }
-            catch { return null; }
+            if (q == null || !q.Collect()) return null;
+            double sum = 0;
+            q.Read(0, (n, v) => { if (pick(n)) sum += v; });
+            return sum > 0 ? sum / 1000.0 : null;
         }
 
         /// <summary>筆電用電池時的放電功率（毫瓦 → 瓦）</summary>
@@ -430,6 +411,7 @@ namespace IslandBar.Services
                 if (suf == "T") return 35;
                 if (suf == "U") return 15;
                 if (suf == "V") return 17;
+                if (suf.StartsWith("G")) return 15;   // 筆電的 i5-1135G7、i7-1065G7
                 if (suf == "P") return 28;
                 if (suf.StartsWith("H")) return 45;
                 return 65;
@@ -460,8 +442,8 @@ namespace IslandBar.Services
         {
             try
             {
-                if (File.Exists(FilePath))
-                    _store = JsonSerializer.Deserialize<Store>(File.ReadAllText(FilePath)) ?? new Store();
+                _store = SafeFile.Read(FilePath, text => JsonSerializer.Deserialize<Store>(text), out _, out string note) ?? new Store();
+                if (note != null) Log.Write("Energy: " + note);
             }
             catch (Exception ex) { Log.Write("Energy: 讀檔失敗 " + ex.Message); _store = new Store(); }
             _store.Days ??= new Dictionary<string, Day>();
@@ -481,9 +463,7 @@ namespace IslandBar.Services
                     _dirty = false;
                 }
                 _lastSave = DateTime.Now;
-                Directory.CreateDirectory(Path.GetDirectoryName(FilePath) ?? ".");
-                File.WriteAllText(FilePath + ".tmp", json);
-                File.Move(FilePath + ".tmp", FilePath, true);
+                SafeFile.WriteLater(FilePath, json);
             }
             catch (Exception ex) { Log.Write("Energy: 存檔失敗 " + ex.Message); }
         }

@@ -52,9 +52,10 @@ namespace IslandBar
         private readonly StackPanel _row = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
         private readonly DispatcherTimer _tick = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
         private IntPtr _hwnd;
-        private int _layoutCountdown;
-        private Region _region;              // 可以放的範圍（實體像素）
-        private bool _measuring;
+        private volatile Region _region;     // 可以放的範圍（實體像素）；背景量、畫面用
+        // 以下由背景的「看守」使用（MainWindow.Watch）
+        private volatile bool _measuring, _measureNow = true, _barHidden, _shown;
+        private long _measureAt;             // 什麼時候要再量一次（TickCount64）
         private Brush _fg, _dim, _hover;
         private bool _lightTaskbar;
 
@@ -67,9 +68,13 @@ namespace IslandBar
             public string Why = "";
             public int Width => Right - Left;
             public int Height => Bottom - Top;
+            public static bool Same(Region a, Region b) =>
+                ReferenceEquals(a, b) || a != null && b != null && a.Left == b.Left && a.Right == b.Right && a.Top == b.Top && a.Bottom == b.Bottom && a.Scale == b.Scale;
         }
 
-        public string DebugState { get; private set; } = "";
+        private Func<string> _debugState;
+        /// <summary>測試用：現在顯示在哪、有哪些項目（要看的時候才組字串）</summary>
+        public string DebugState => _debugState?.Invoke() ?? "";
 
         public TaskbarStrip(MainWindow w)
         {
@@ -93,11 +98,15 @@ namespace IslandBar
             SourceInitialized += (s, e) =>
             {
                 _hwnd = new WindowInteropHelper(this).Handle;
+                // 這條很小、一直開著：用軟體畫就好，不用為了它佔著顯示卡的記憶體（遠端桌面切換時也不會畫不出來）
+                if (PresentationSource.FromVisual(this) is HwndSource src && src.CompositionTarget != null)
+                    src.CompositionTarget.RenderMode = RenderMode.SoftwareOnly;
                 long ex = NativeMethods.GetWindowLong(_hwnd, NativeMethods.GWL_EXSTYLE);
                 NativeMethods.SetWindowLong(_hwnd, NativeMethods.GWL_EXSTYLE, ex | NativeMethods.WS_EX_TOOLWINDOW | NativeMethods.WS_EX_NOACTIVATE);
             };
             _tick.Tick += (s, e) => Tick();
-            Loaded += (s, e) => { _tick.Start(); _layoutCountdown = 0; Tick(); };
+            IsVisibleChanged += (s, e) => _shown = IsVisible;
+            Loaded += (s, e) => { _tick.Start(); MeasureSoon(); };
             Closed += (s, e) => { _tick.Stop(); SystemEvents.UserPreferenceChanged -= OnUserPrefChanged; SystemEvents.DisplaySettingsChanged -= OnDisplayChanged; };
             MouseRightButtonUp += (s, e) => { e.Handled = true; ((App)Application.Current).OpenSettings("appearance", "工作列"); };
             // 把檔案拖到工作列這一條：在上方打開轉換輪盤（跟拖到動態島一樣）
@@ -125,8 +134,17 @@ namespace IslandBar
         {
             ReadTaskbarTheme();
             _lastSig = "";
-            _layoutCountdown = 0;
+            MeasureSoon();
             Tick();
+        }
+
+        /// <summary>看不看得到剛變了（全螢幕、隱藏）：馬上更新，不等下一秒</summary>
+        internal void RefreshNow() { try { Rebuild(); } catch (Exception ex) { Log.Error("TaskbarStrip", ex); } }
+
+        private void MeasureSoon()
+        {
+            _measureNow = true;
+            _w.WatchSoon(1);
         }
 
         /// <summary>解析度、縮放、遠端桌面連線改變：馬上重新量（工作列位置會變），量完前先藏起來免得停在舊位置</summary>
@@ -137,17 +155,17 @@ namespace IslandBar
                 _logPlacement = 3;
                 _region = null;
                 _lastSig = "";
+                _askW = _askH = -1;
                 if (IsVisible) Hide();
-                _layoutCountdown = 0;
+                MeasureSoon();
                 // 工作列自己也要一點時間搬家，晚一點再量一次
                 var t = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1.5) };
-                t.Tick += (s2, e2) => { t.Stop(); _layoutCountdown = 0; Tick(); };
+                t.Tick += (s2, e2) => { t.Stop(); MeasureSoon(); };
                 t.Start();
-                Tick();
             }));
 
         private void OnUserPrefChanged(object sender, UserPreferenceChangedEventArgs e) =>
-            Dispatcher.BeginInvoke(new Action(() => { ReadTaskbarTheme(); _layoutCountdown = 0; Rebuild(); }));
+            Dispatcher.BeginInvoke(new Action(() => { ReadTaskbarTheme(); _lastSig = ""; MeasureSoon(); Rebuild(); }));
 
         /// <summary>工作列是淺色還是深色（Windows 設定 →「選擇您的預設 Windows 模式」）</summary>
         private void ReadTaskbarTheme()
@@ -170,43 +188,68 @@ namespace IslandBar
                 _dim = new SolidColorBrush(_lightTaskbar ? Color.FromArgb(0xB8, 0x1B, 0x1B, 0x1F) : Color.FromArgb(0xC0, 0xFF, 0xFF, 0xFF));
             }
             _hover = new SolidColorBrush(_lightTaskbar ? Color.FromArgb(0x16, 0, 0, 0) : Color.FromArgb(0x1C, 0xFF, 0xFF, 0xFF));
+            _fg.Freeze(); _dim.Freeze(); _hover.Freeze();
         }
 
         // ================================================================
         //  每秒：內容、位置、保持在工作列上面
         // ================================================================
 
+        /// <summary>（畫面執行緒，每秒）只更新內容；量工作列、看有沒有被蓋住都在背景做</summary>
         private void Tick()
         {
             _quotaTick++;
-            try
-            {
-                // 便宜的檢查每秒做；工作列或開著的視窗真的有變才重新量（量一次要問遍工作列上每個按鈕，
-                // 以前每 3 秒就量一次，記憶體會一直慢慢增加），另外每分鐘保底量一次
-                long print = TaskbarFingerprint();
-                if (print != _lastPrint) { _lastPrint = print; _layoutCountdown = Math.Min(_layoutCountdown, 2); _measureAgain = true; }
-                if (--_layoutCountdown <= 0 && !_measuring)
-                {
-                    // 有變動：圖示有動畫，過 2 秒再量一次確定位置
-                    _layoutCountdown = _measureAgain ? 2 : 60;
-                    _measureAgain = false;
-                    _measuring = true;
-                    var s = _w.Settings;
-                    string slot = s.TaskbarSlot ?? "left";
-                    double custom = s.TaskbarCustomPos;
-                    Task.Run(() => MeasureTaskbar(slot, custom)).ContinueWith(t =>
-                    {
-                        _measuring = false;
-                        _region = t.IsFaulted ? null : t.Result;
-                        // 沒量到（檔案總管剛重開、工作列還沒好）：幾秒後再試，不要等到下一分鐘
-                        if (_region == null || !(_region.Why ?? "").StartsWith("uia ") && !(_region.Why ?? "").StartsWith("uia（")) _layoutCountdown = Math.Min(_layoutCountdown, 5);
-                        Dispatcher.BeginInvoke(new Action(Rebuild));
-                    });
-                }
-                else Rebuild();
-            }
+            try { using (Perf.Track("工作列條")) Rebuild(); }
             catch (Exception ex) { Log.Error("TaskbarStrip", ex); }
         }
+
+        /// <summary>
+        /// （背景執行緒，每秒；前景視窗一換也會馬上來）工作列有沒有自動隱藏、有沒有變、這一條有沒有被蓋住。
+        /// 工作列或開著的視窗真的有變才重新量（量一次要問遍工作列上每個按鈕），另外每分鐘保底量一次。
+        /// </summary>
+        internal void WatchFromBackground()
+        {
+            bool hidden = TaskbarHidden();
+            if (hidden != _barHidden) { _barHidden = hidden; Post(); }
+
+            long now = Environment.TickCount64;
+            long print = TaskbarFingerprint();
+            if (print != _lastPrint)
+            {
+                _lastPrint = print;
+                _measureAgain = true;
+                _measureAt = Math.Min(_measureAt, now + 1800);
+            }
+            if (_measureNow) { _measureNow = false; _measureAt = now; }
+            if (now >= _measureAt && !_measuring)
+            {
+                // 有變動：圖示有動畫，過 2 秒再量一次確定位置
+                _measureAt = now + (_measureAgain ? 2000 : 60_000);
+                _measureAgain = false;
+                _measuring = true;
+                var s = _w.Settings;
+                string slot = s.TaskbarSlot ?? "left";
+                double custom = s.TaskbarCustomPos;
+                Task.Run(() =>
+                {
+                    try
+                    {
+                        Region r = null;
+                        using (Perf.Track("量工作列（背景）", ui: false))
+                            try { r = MeasureTaskbar(slot, custom); } catch (Exception ex) { Log.Error("TaskbarStrip.Measure", ex); }
+                        // 沒量到（檔案總管剛重開、工作列還沒好）：幾秒後再試，不要等到下一分鐘
+                        if (r == null || !(r.Why ?? "").StartsWith("uia ") && !(r.Why ?? "").StartsWith("uia（")) _measureAt = Math.Min(_measureAt, Environment.TickCount64 + 5000);
+                        bool same = Region.Same(r, _region);
+                        _region = r;
+                        if (!same || r != null && !_shown) Post();
+                    }
+                    finally { _measuring = false; }
+                });
+            }
+            if (_shown) ZOrder.KeepOnTop(_hwnd);
+        }
+
+        private void Post() => Dispatcher.BeginInvoke(new Action(() => { try { Rebuild(); } catch (Exception ex) { Log.Error("TaskbarStrip", ex); } }));
 
         private long _lastPrint;
         private bool _measureAgain;
@@ -246,11 +289,11 @@ namespace IslandBar
         private void Rebuild()
         {
             var r = _region;
-            bool hide = r == null || _w.DebugFullscreenHidden || TaskbarHidden();
+            bool hide = r == null || _w.DebugFullscreenHidden || _barHidden;
             if (hide)
             {
                 if (IsVisible) Hide();
-                DebugState = "hidden: " + (r == null ? "沒有空間或找不到工作列" : _w.DebugFullscreenHidden ? "全螢幕" : "工作列自動隱藏中");
+                _debugState = () => "hidden: " + (_region == null ? "沒有空間或找不到工作列" : _w.DebugFullscreenHidden ? "全螢幕" : "工作列自動隱藏中");
                 return;
             }
             // 用工作列螢幕現在的縮放，不用程式啟動時的（遠端桌面換解析度／縮放後兩個會不一樣，位置就會跑掉）
@@ -260,19 +303,22 @@ namespace IslandBar
             double maxDip = maxPx / scale;
 
             var items = BuildItems();
-            string sig = string.Join("|", items.Select(i => i.text + i.glyph + i.line2 + (i.art != null ? i.art.GetHashCode() : 0) + (i.progress != null))) + "|" + maxDip.ToString("0") + _lightTaskbar;
+            // 「會影響排版的東西」變了才整條重排；只是數字變（網速、CPU、倒數、輪播）就直接改那幾個字，
+            // 那些項目的寬度本來就固定成最寬的情況，改字不會動到旁邊
+            string sig = LayoutSignature(items) + "|" + maxDip.ToString("0") + _lightTaskbar;
             if (sig != _lastSig)
             {
                 _lastSig = sig;
                 _progressScale = null;
                 _progressFn = null;
                 Layout(items, maxDip, r.Height / scale);
+                _row.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+                _wantDip = Math.Min(maxDip, Math.Ceiling(_row.DesiredSize.Width) + 4);
             }
+            else UpdateTexts(items);
             if (_progressScale != null && _progressFn != null) { try { _progressScale.ScaleX = _progressFn(); } catch { } }
-            _row.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-            double wantDip = Math.Min(maxDip, Math.Ceiling(_row.DesiredSize.Width) + 4);
-            if (_row.Children.Count == 0) wantDip = 0;
-            if (wantDip < 8) { if (IsVisible) Hide(); DebugState = "hidden: 沒有要顯示的東西"; return; }
+            double wantDip = _row.Children.Count == 0 ? 0 : _wantDip;
+            if (wantDip < 8) { if (IsVisible) Hide(); _debugState = () => "hidden: 沒有要顯示的東西"; return; }
 
             int wPx = (int)Math.Ceiling(wantDip * scale);
             int x;
@@ -280,20 +326,29 @@ namespace IslandBar
             if (slot == "right") x = r.Right - wPx;                          // 貼著系統匣
             else if (slot == "custom") x = r.Left;
             else x = r.Left;                                                 // 貼著工作列左邊
-            Width = wantDip;
-            Height = r.Height / scale;
+            // 記住「上次要求的大小」：螢幕縮放跟程式啟動時不同時，WPF 會把 Width 改成換算過的數字，拿它來比會每秒都重設
+            if (_askW != wantDip) { _askW = wantDip; Width = wantDip; }
+            double hDip = r.Height / scale;
+            if (_askH != hDip) { _askH = hDip; Height = hDip; }
             if (!IsVisible) Show();
             if (_hwnd != IntPtr.Zero)
             {
-                // 量的時候用實體像素，放的時候也要用實體像素（切到 per-monitor 模式再呼叫）
+                // 量的時候用實體像素，放的時候也要用實體像素（切到 per-monitor 模式再呼叫）。
+                // 位置、大小真的不對才搬（以前每秒都重放一次；被蓋住時由背景的看守處理）
                 IntPtr old = IntPtr.Zero;
                 try { old = NativeMethods.SetThreadDpiAwarenessContext((IntPtr)(-4)); } catch { }
-                try { NativeMethods.SetWindowPos(_hwnd, NativeMethods.HWND_TOPMOST, x, r.Top, wPx, r.Height, NativeMethods.SWP_NOACTIVATE); }
+                try
+                {
+                    if (!NativeMethods.GetWindowRect(_hwnd, out var cur) || cur.Left != x || cur.Top != r.Top || cur.Right - cur.Left != wPx || cur.Bottom - cur.Top != r.Height)
+                        NativeMethods.SetWindowPos(_hwnd, NativeMethods.HWND_TOPMOST, x, r.Top, wPx, r.Height, NativeMethods.SWP_NOACTIVATE);
+                }
                 finally { if (old != IntPtr.Zero) try { NativeMethods.SetThreadDpiAwarenessContext(old); } catch { } }
             }
             if (_logPlacement > 0 && r.Scale > 0) { _logPlacement--; Log.Write($"TaskbarStrip: x={x} y={r.Top} w={wPx} h={r.Height} {r.Why}"); }
-            DebugState = $"shown x={x} y={r.Top} w={wPx} h={r.Height} region={r.Left}-{r.Right} items={_row.Children.Count}/{items.Count}[{string.Join(",", items.Select(i => i.id))}] want=[{string.Join(",", _w.Settings.TaskbarItems ?? new List<string>())}] {r.Why}";
+            _debugState = () => $"shown x={x} y={r.Top} w={wPx} h={r.Height} region={r.Left}-{r.Right} items={_row.Children.Count}/{items.Count}[{string.Join(",", items.Select(i => i.id))}] want=[{string.Join(",", _w.Settings.TaskbarItems ?? new List<string>())}] {r.Why}";
         }
+
+        private double _wantDip, _askW = -1, _askH = -1;
 
         private double DpiScale()
         {
@@ -453,7 +508,7 @@ namespace IslandBar
                 case "battery": return "888%";
             }
             // 其他（計時、行程倒數、額度、天氣）：每一串數字至少當 2 位、換成 8
-            return System.Text.RegularExpressions.Regex.Replace(it.text, @"\d+", m => new string('8', Math.Max(2, m.Length)));
+            return Digits8(it.text);
         }
 
         private int _quotaTick;
@@ -556,6 +611,7 @@ namespace IslandBar
         private void Layout(List<Item> items, double maxDip, double heightDip)
         {
             _row.Children.Clear();
+            _cells.Clear();
             double budget = maxDip - 4;
             var plans = new List<(Item it, double chrome, double minW, double fullW)>();
             double used = 0;
@@ -579,9 +635,68 @@ namespace IslandBar
                     extra -= give;
                 }
                 double? textMax = w < pl.fullW - 0.5 || pl.it.shrinkable ? Math.Max(20, w - pl.chrome) : (double?)null;
-                _row.Children.Add(MakeElement(pl.it, textMax));
+                var cell = new Cell { wanted = pl.it.id };
+                _row.Children.Add(MakeElement(pl.it, textMax, out _, cell));
+                _cells.Add(cell);
             }
         }
+
+        /// <summary>畫在條上的一項：之後只改字、改顏色時直接找得到要改的那幾個元件</summary>
+        private sealed class Cell
+        {
+            public string wanted;       // 項目 id
+            public TextBlock glyph, text;
+            public Border box;
+            public Item item;
+        }
+
+        private readonly List<Cell> _cells = new List<Cell>();
+
+        /// <summary>
+        /// 會影響排版的東西。寬度固定的項目（有樣板的數字、輪播）只看樣板，不看現在的字；
+        /// 歌名、行程這種長度會變的才看字本身。
+        /// </summary>
+        private static string LayoutSignature(List<Item> items)
+        {
+            var sb = new System.Text.StringBuilder();
+            foreach (var i in items)
+            {
+                sb.Append(i.id).Append(':').Append(i.glyph != null ? 1 : 0).Append(i.stacked ? 1 : 0).Append(i.progress != null ? 1 : 0).Append(string.IsNullOrEmpty(i.text) ? 0 : 1);
+                if (i.alts != null && i.alts.Count > 1) foreach (var a in i.alts) sb.Append(',').Append(Digits8(a));
+                else if (i.shrinkable) sb.Append(i.text);
+                else sb.Append(i.template);
+                sb.Append('/').Append(i.line2).Append('/').Append(i.art != null ? i.art.GetHashCode() : 0);
+                if (i.fallback != null) { sb.Append('>'); if (i.fallback.alts != null) foreach (var a in i.fallback.alts) sb.Append(Digits8(a)); }
+                sb.Append('|');
+            }
+            return sb.ToString();
+        }
+
+        /// <summary>數字都換成 8、至少當兩位：數字怎麼變，量出來的寬度都一樣</summary>
+        private static string Digits8(string a) => System.Text.RegularExpressions.Regex.Replace(a ?? "", @"\d+", m => new string('8', Math.Max(2, m.Length)));
+
+        /// <summary>排版沒變：只把不一樣的字、圖示、顏色換掉</summary>
+        private void UpdateTexts(List<Item> items)
+        {
+            foreach (var c in _cells)
+            {
+                var it = items.FirstOrDefault(i => i.id == c.wanted);
+                if (it == null) continue;
+                // 放不下而改用輪播的那一項：畫的是 fallback
+                if (c.item != null && it.fallback != null && c.item.alts != null && it.alts == null) it = it.fallback;
+                if (c.text != null && !IsRichMedia(it) && c.text.Text != it.text) c.text.Text = it.text;
+                if (c.glyph != null)
+                {
+                    if (it.glyph != null && c.glyph.Text != it.glyph) c.glyph.Text = it.glyph;
+                    var want = it.glyphColor ?? _dim;
+                    if (!SameBrush(c.glyph.Foreground, want)) c.glyph.Foreground = want;
+                }
+                if (c.box != null && !Equals(c.box.ToolTip, it.tip)) c.box.ToolTip = it.tip;
+            }
+        }
+
+        private static bool SameBrush(Brush a, Brush b) =>
+            ReferenceEquals(a, b) || a is SolidColorBrush x && b is SolidColorBrush y && x.Color == y.Color && x.Opacity == y.Opacity;
 
         /// <summary>一項的「外框寬（圖示＋留白）、最少寬、想要的寬（不超過設定的最寬）」</summary>
         private (double chrome, double minW, double fullW) Plan(Item it)
@@ -596,7 +711,6 @@ namespace IslandBar
             return (chrome, min, full);
         }
 
-        private FrameworkElement MakeElement(Item it, double? maxWidth) => MakeElement(it, maxWidth, out _);
 
         /// <summary>自動測試：用假的項目（很長的歌名、行程、輪播額度、天氣、網速、對話鈕）排排看，回報每一項多寬</summary>
         public string DebugLayout(double maxDip)
@@ -635,7 +749,7 @@ namespace IslandBar
         /// 正在播放（完整版）：[封面] [歌名／歌詞或歌手／進度條] [⏮ ⏯ ⏭]。
         /// 進度條每秒更新，不用整條重排。
         /// </summary>
-        private void BuildMediaContent(Item it, StackPanel sp, double? maxWidth, out TextBlock textBlock)
+        private void BuildMediaContent(Item it, StackPanel sp, double? maxWidth, out TextBlock textBlock, Cell cell)
         {
             if (it.art != null)
             {
@@ -687,6 +801,7 @@ namespace IslandBar
             var ctl = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(4, 0, -4, 0), VerticalAlignment = VerticalAlignment.Center };
             ctl.Children.Add(Ctl("\uE892", "上一首", it.prevClick, 10.5));
             var play = Ctl(it.glyph, "播放／暫停", it.glyphClick, 12.5);
+            if (cell != null) cell.glyph = play;
             play.Foreground = it.glyphColor ?? _fg;
             play.MouseLeave += (s, e) => play.Foreground = it.glyphColor ?? _fg;
             ctl.Children.Add(play);
@@ -694,11 +809,12 @@ namespace IslandBar
             sp.Children.Add(ctl);
         }
 
-        private FrameworkElement MakeElement(Item it, double? maxWidth, out TextBlock textBlock)
+        private FrameworkElement MakeElement(Item it, double? maxWidth, out TextBlock textBlock, Cell cell = null)
         {
             textBlock = null;
+            if (cell != null) cell.item = it;
             var sp = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-            if (IsRichMedia(it)) BuildMediaContent(it, sp, maxWidth, out textBlock);
+            if (IsRichMedia(it)) BuildMediaContent(it, sp, maxWidth, out textBlock, cell);
             else
             {
                 if (it.glyph != null)
@@ -706,6 +822,7 @@ namespace IslandBar
                     var g = new TextBlock { Text = it.glyph, FontFamily = DarkUi.Icons, FontSize = 13, Foreground = it.glyphColor ?? _dim, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, string.IsNullOrEmpty(it.text) ? 0 : 6, 0), Background = Brushes.Transparent };
                     if (it.glyphClick != null) g.MouseLeftButtonUp += (s, e) => { e.Handled = true; it.glyphClick(); };
                     sp.Children.Add(g);
+                    if (cell != null) cell.glyph = g;
                 }
                 if (!string.IsNullOrEmpty(it.text))
                 {
@@ -722,9 +839,10 @@ namespace IslandBar
                         tb.TextTrimming = TextTrimming.None;
                     }
                     textBlock = tb;
+                    if (cell != null) cell.text = tb;
                     if (maxWidth.HasValue) tb.MaxWidth = Math.Max(20, maxWidth.Value);
                     var samples = new List<string>();
-                    if (it.alts != null && it.alts.Count > 1) samples.AddRange(it.alts.Select(a => System.Text.RegularExpressions.Regex.Replace(a, @"\d+", m => new string('8', Math.Max(2, m.Length)))));
+                    if (it.alts != null && it.alts.Count > 1) samples.AddRange(it.alts.Select(Digits8));
                     if (!string.IsNullOrEmpty(it.template)) samples.Add(it.template);
                     if (samples.Count > 0)
                     {
@@ -752,6 +870,7 @@ namespace IslandBar
                 Child = sp, Padding = new Thickness(8, 4, 8, 4), Margin = new Thickness(1, 0, 1, 0), CornerRadius = new CornerRadius(6),
                 Background = Brushes.Transparent, Cursor = Cursors.Hand, ToolTip = it.tip, VerticalAlignment = VerticalAlignment.Center
             };
+            if (cell != null) cell.box = b;
             b.MouseEnter += (s, e) => b.Background = _hover;
             b.MouseLeave += (s, e) => b.Background = Brushes.Transparent;
             b.MouseLeftButtonUp += (s, e) =>

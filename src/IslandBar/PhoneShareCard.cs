@@ -131,7 +131,7 @@ namespace IslandBar
                 side.Children.Add(g);
             }
             _url = new TextBlock { Foreground = Dim, FontSize = 11, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 4, 0, 0), Cursor = Cursors.Hand, ToolTip = "按一下複製網址" };
-            _url.MouseLeftButtonUp += (s, e) => { try { Clipboard.SetText(_fullUrl); _url.Text = "已複製網址"; } catch { } };
+            _url.MouseLeftButtonUp += async (s, e) => { if (await ClipboardWriter.SetTextAsync(_fullUrl)) _url.Text = "已複製網址"; };
             side.Children.Add(_url);
             _net = LinkButton("");
             _net.FontSize = 11.5;
@@ -301,7 +301,7 @@ namespace IslandBar
             try { size = new FileInfo(path).Length; } catch { }
             r.Sub.Text = $"✓ 收到 · {PhoneShare.FormatSize(size)} · {DateTime.Now:HH:mm}";
             r.Sub.Foreground = Accent;
-            r.SetActions(MiniChip("", "開啟", () => Shell(path)), MiniChip("", "位置", () => Shell("explorer.exe", $"/select,\"{path}\"")));
+            r.SetActions(MiniChip("", "開啟", () => Shell.Open(path)), MiniChip("", "位置", () => Shell.Reveal(path)));
         }
 
         public void AddReceivedText(string text)
@@ -309,7 +309,7 @@ namespace IslandBar
             var r = Row("txt:" + Guid.NewGuid().ToString("N"), "", PhoneShare.OneLine(text, 60), insert: true);
             r.Sub.Text = $"✓ 手機傳來的文字，已複製到剪貼簿 · {DateTime.Now:HH:mm}";
             r.Sub.Foreground = Accent;
-            r.SetActions(MiniChip("", "複製", () => { try { Clipboard.SetText(text); r.Sub.Text = "已複製"; } catch { } }));
+            r.SetActions(MiniChip("", "複製", async () => { if (await ClipboardWriter.SetTextAsync(text)) r.Sub.Text = "已複製"; }));
             r.Name.ToolTip = text.Length > 600 ? text[..600] + "…" : text;
         }
 
@@ -334,12 +334,6 @@ namespace IslandBar
                 r.Sub.Text = $"✓ 手機已下載 · {PhoneShare.FormatSize(o.Size)} · {DateTime.Now:HH:mm}";
                 r.Sub.Foreground = Accent;
             }
-        }
-
-        private static void Shell(string file, string args = null)
-        {
-            try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(file, args ?? "") { UseShellExecute = true }); }
-            catch (Exception ex) { Log.Write("PhoneShare: 開啟失敗 " + ex.Message); }
         }
 
         private void UpdateEmpty() => _empty.Visibility = _rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;

@@ -146,22 +146,25 @@ namespace IslandBar
             Set(DarkUi.Card2, p.Card2);
             Set(DarkUi.Hover, p.Hover);
             Set(DarkUi.Fg, p.Fg);
-            Set(DarkUi.Dim, p.Dim);
-            Set(DarkUi.Faint, p.Faint);
+            // 小字在每一種底（頁面、側欄、卡片）上都要看得清楚，不夠清楚的自動調深（淺色風格）或調亮（深色風格）
+            var on = Surfaces(p);
+            Set(DarkUi.Dim, Readable(p.Dim, TextContrast, on));
+            Set(DarkUi.Faint, Readable(p.Faint, FaintContrast, on));
             Set(DarkUi.Track, p.Track);
             Set(DarkUi.Field, p.Field);
             Set(DarkUi.Line, p.Line);
             Set(DarkUi.Thumb, p.Thumb);
             Set(DarkUi.ThumbHover, Color.FromArgb((byte)Math.Min(255, p.Thumb.A + 0x30), p.Thumb.R, p.Thumb.G, p.Thumb.B));
             Set(DarkUi.Accent, accent);
-            Set(DarkUi.AccentText, p.Dark ? accent : Mix(accent, Colors.Black, 0.18));
+            Set(DarkUi.AccentText, Readable(p.Dark ? accent : Mix(accent, Colors.Black, 0.18), TextContrast, on));
             Set(DarkUi.OnAccent, Luma(accent) > 0.55 ? Color.FromRgb(0x14, 0x14, 0x16) : Colors.White);
             Set(DarkUi.AccentSoft, Color.FromArgb(p.Dark ? (byte)0x33 : (byte)0x26, accent.R, accent.G, accent.B));
             Color solidBase = Color.FromRgb(p.Bg.R, p.Bg.G, p.Bg.B);
             Set(DarkUi.UserBubble, p.Dark ? Mix(solidBase, accent, 0.32) : Mix(Colors.White, accent, 0.22));
-            Set(DarkUi.Warn, p.Dark ? Color.FromRgb(0xFF, 0xB0, 0x40) : Color.FromRgb(0xD9, 0x7A, 0x1A));
-            Set(DarkUi.Good, p.Dark ? Color.FromRgb(0x30, 0xD1, 0x58) : Color.FromRgb(0x1F, 0x9D, 0x45));
-            Set(DarkUi.Bad, p.Dark ? Color.FromRgb(0xFF, 0x6B, 0x6B) : Color.FromRgb(0xD6, 0x3E, 0x3E));
+            Set(DarkUi.WarnFill, p.Dark ? Color.FromRgb(0xFF, 0xB0, 0x40) : Color.FromRgb(0xD9, 0x7A, 0x1A));
+            Set(DarkUi.Warn, Readable(p.Dark ? Color.FromRgb(0xFF, 0xB0, 0x40) : Color.FromRgb(0xD9, 0x7A, 0x1A), TextContrast, on));
+            Set(DarkUi.Good, Readable(p.Dark ? Color.FromRgb(0x30, 0xD1, 0x58) : Color.FromRgb(0x1F, 0x9D, 0x45), TextContrast, on));
+            Set(DarkUi.Bad, Readable(p.Dark ? Color.FromRgb(0xFF, 0x6B, 0x6B) : Color.FromRgb(0xD6, 0x3E, 0x3E), TextContrast, on));
             DarkUi.RefreshResources();
             try { Changed?.Invoke(); } catch (Exception ex) { Log.Error("UiTheme.Changed", ex); }
         }
@@ -177,6 +180,57 @@ namespace IslandBar
             (byte)(a.R + (b.R - a.R) * t), (byte)(a.G + (b.G - a.G) * t), (byte)(a.B + (b.B - a.B) * t));
 
         private static double Luma(Color c) => (0.2126 * c.R + 0.7152 * c.G + 0.0722 * c.B) / 255.0;
+
+        // ================================================================
+        //  看得清不清楚（WCAG 的對比算法：1＝一樣，21＝黑配白；小字要 4.5 以上）
+        // ================================================================
+
+        /// <summary>小字、提示字（輸入框裡的說明、過去的日期）至少要有的對比</summary>
+        public const double TextContrast = 4.5, FaintContrast = 3.2;
+
+        private static double RelativeLuminance(Color c)
+        {
+            static double F(byte v) { double x = v / 255.0; return x <= 0.03928 ? x / 12.92 : Math.Pow((x + 0.055) / 1.055, 2.4); }
+            return 0.2126 * F(c.R) + 0.7152 * F(c.G) + 0.0722 * F(c.B);
+        }
+
+        public static double ContrastRatio(Color a, Color b)
+        {
+            double x = RelativeLuminance(a), y = RelativeLuminance(b);
+            return (Math.Max(x, y) + 0.05) / (Math.Min(x, y) + 0.05);
+        }
+
+        /// <summary>
+        /// 把顏色調到在這些底色上都看得清楚：淺底往深色調、深底往亮色調，調到剛好夠就停；原本就夠清楚的不動。
+        /// </summary>
+        public static Color Readable(Color c, double ratio, params Color[] on)
+        {
+            c = Color.FromRgb(c.R, c.G, c.B);
+            if (on.Length == 0 || on.All(b => ContrastRatio(c, b) >= ratio)) return c;
+            Color toward = on.Average(RelativeLuminance) > 0.18 ? Colors.Black : Colors.White;
+            for (double t = 0.02; t < 1; t += 0.02)
+            {
+                var x = Mix(c, toward, t);
+                if (on.All(b => ContrastRatio(x, b) >= ratio)) return x;
+            }
+            return toward;
+        }
+
+        /// <summary>
+        /// 使用者自己挑的字色：看得出來就完全照他的；在現在的底色上幾乎看不到時（例如挑了深藍字，後來把風格換成深色）
+        /// 才調到看得清楚，換回原本的風格又會是他挑的那個顏色。
+        /// </summary>
+        public static Color CustomInk(Color picked, Color bg) => ContrastRatio(picked, bg) < 3 ? Readable(picked, TextContrast, bg) : picked;
+
+        /// <summary>半透明的顏色疊在底色上，看起來是什麼顏色</summary>
+        public static Color Over(Color c, Color under) => Mix(Color.FromRgb(under.R, under.G, under.B), Color.FromRgb(c.R, c.G, c.B), c.A / 255.0);
+
+        /// <summary>這個風格裡字會出現在哪些底上（毛玻璃是半透明的，用疊在底色上的樣子算）</summary>
+        public static Color[] Surfaces(Palette p)
+        {
+            var panel = Over(p.Panel, p.Bg);
+            return new[] { panel, Over(p.Page, p.Bg), Over(p.Side, p.Bg), Over(p.Card, panel) };
+        }
 
         // ================================================================
         //  背景

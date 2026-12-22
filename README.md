@@ -100,8 +100,11 @@ Linux 桌面也有一個動態島，只做裝置監控（沒有音樂、天氣�
 
 ## 自己編譯
 
-需要 [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0)，然後雙擊 `build.bat`，
-會產生 `publish\IslandBar.exe` 和 `dist\IslandBar-Setup.msi`。
+需要 [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)，然後雙擊 `build.bat`，
+會產生 `publish-portable\IslandBar.exe`（免安裝版）和 `dist\IslandBar-Setup.msi`。
+
+自動測試：`dotnet test tests\IslandBar.Tests`（解析、存檔、手機傳檔、顏色對比）；
+推到 `work/…` 分支時，`tools/ci` 會在測試機上量啟動時間、記憶體、CPU，並測升級安裝、Win＋D、檔案總管停住時會不會卡。
 
 ## 發新版本
 
@@ -113,6 +116,6 @@ GitHub Actions 會自動編譯，發現這個版本還沒有 Release 就會建�
 
 ## 技術
 
-C# / WPF（.NET 8）、Windows SMTC（媒體）、NAudio（音量）、Windows.Data.Pdf + PDFsharp + PdfPig（PDF）、MediaTranscoder（影音）、Windows.Media.Ocr（OCR）、WiX v5（MSI）。
+C# / WPF（.NET 10）、Windows SMTC（媒體）、NAudio（音量）、Windows.Data.Pdf + PDFsharp + PdfPig（PDF）、MediaTranscoder（影音）、Windows.Media.Ocr（OCR）、WiX v5（MSI）。
 
 格式轉換輪盤的概念來自 [FormatWheel](https://github.com/Elise616/FormatWheel)（MIT License, © Elise616）。

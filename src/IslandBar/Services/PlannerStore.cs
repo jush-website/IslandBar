@@ -136,18 +136,16 @@ namespace IslandBar.Services
         {
             try
             {
-                if (File.Exists(FilePath))
+                var s = SafeFile.Read(FilePath, text => JsonSerializer.Deserialize<PlannerStore>(text), out _, out string note);
+                if (note != null) Log.Write("Planner: " + note);
+                if (s != null)
                 {
-                    var s = JsonSerializer.Deserialize<PlannerStore>(File.ReadAllText(FilePath));
-                    if (s != null)
-                    {
-                        s.Goals ??= new List<DailyGoal>();
-                        s.Habits ??= new List<Habit>();
-                        s.Blocks ??= new List<PlanBlock>();
-                        // 舊的規劃只留 60 天
-                        s.Blocks.RemoveAll(b => b.End < DateTime.Today.AddDays(-60));
-                        return s;
-                    }
+                    s.Goals ??= new List<DailyGoal>();
+                    s.Habits ??= new List<Habit>();
+                    s.Blocks ??= new List<PlanBlock>();
+                    // 舊的規劃只留 60 天
+                    s.Blocks.RemoveAll(b => b.End < DateTime.Today.AddDays(-60));
+                    return s;
                 }
             }
             catch (Exception ex) { Log.Write("Planner: 讀檔失敗 " + ex.Message); }
@@ -156,12 +154,7 @@ namespace IslandBar.Services
 
         public void Save()
         {
-            try
-            {
-                Directory.CreateDirectory(Path.GetDirectoryName(FilePath) ?? ".");
-                File.WriteAllText(FilePath + ".tmp", JsonSerializer.Serialize(this));
-                File.Move(FilePath + ".tmp", FilePath, true);
-            }
+            try { SafeFile.WriteLater(FilePath, JsonSerializer.Serialize(this)); }
             catch (Exception ex) { Log.Write("Planner: 存檔失敗 " + ex.Message); }
             try { Changed?.Invoke(); } catch { }
         }

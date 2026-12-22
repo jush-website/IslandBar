@@ -32,6 +32,7 @@ namespace IslandBar
         public static Brush OnAccent => DarkUi.OnAccent;
         public static Brush Track => DarkUi.Track;
         public static Brush Warn => DarkUi.Warn;
+        public static Brush WarnFill => DarkUi.WarnFill;
 
         private static readonly (string id, uint light, uint lightText, uint dark)[] BlockDefs =
         {
@@ -155,6 +156,7 @@ namespace IslandBar
             Build();
             _tick.Tick += (s, e) =>
             {
+                if (!IsVisible || Window.GetWindow(this)?.WindowState == WindowState.Minimized) return;   // 縮小時不用更新
                 if (_clock != null) _clock.Text = DateTime.Now.ToString("HH:mm");
                 if (_focusText != null) _focusText.Text = _w?.FocusStatus ?? "25 分鐘專注、5 分鐘休息";
                 if ((DateTime.Now - _built).TotalSeconds >= 30) Build();
@@ -209,7 +211,7 @@ namespace IslandBar
             if (f != null)
             {
                 var r = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 6, 0, 0) };
-                r.Children.Add(new TextBlock { Text = WeatherService.Glyph(f.Code, f.IsDay), FontFamily = new FontFamily("Segoe UI Symbol"), FontSize = 26, Foreground = Glass.Warn, VerticalAlignment = VerticalAlignment.Center });
+                r.Children.Add(new TextBlock { Text = WeatherService.Glyph(f.Code, f.IsDay), FontFamily = new FontFamily("Segoe UI Symbol"), FontSize = 26, Foreground = Glass.WarnFill, VerticalAlignment = VerticalAlignment.Center });
                 r.Children.Add(new TextBlock { Text = $" {f.Temp:0}°", FontSize = 26, FontWeight = FontWeights.SemiBold, Foreground = Glass.Text, VerticalAlignment = VerticalAlignment.Center });
                 wx.Children.Add(r);
                 var today = f.Days.FirstOrDefault();
@@ -232,7 +234,7 @@ namespace IslandBar
             foreach (var b in store.BlocksOn(now).Where(b => b.End > now))
                 items.Add((b.Start, b.Start.ToString("HH:mm") + "　" + b.Title, Glass.BlockColors.TryGetValue(b.Color, out var c) ? c.text : Glass.AccentText));
             foreach (var r in (_a?.Reminders ?? new List<Reminder>()).Where(r => r.Due.Date == now.Date))
-                items.Add((r.Due, r.Due.ToString("HH:mm") + "　" + (r.IsTimer ? "計時" : r.Text) + "（提醒）", Glass.Warn));
+                items.Add((r.Due, r.Due.ToString("HH:mm") + "　" + (r.IsTimer ? "計時" : r.Text) + "（提醒）", Glass.WarnFill));
             if (items.Count == 0) day.Children.Add(Glass.Label("今天接下來沒有行程。到「規劃」排一下？", 12.5));
             foreach (var it in items.OrderBy(x => x.t).Take(6))
             {
@@ -332,7 +334,7 @@ namespace IslandBar
                 row.Children.Add(pct);
                 row.Children.Add(new TextBlock { Text = q.Label, FontSize = 12, Foreground = Glass.Text, TextTrimming = TextTrimming.CharacterEllipsis });
                 ai.Children.Add(row);
-                ai.Children.Add(Glass.Bar((q.Percent ?? 0) / 100.0, q.Percent >= 90 ? Glass.Warn : Glass.AccentFill, 4));
+                ai.Children.Add(Glass.Bar((q.Percent ?? 0) / 100.0, q.Percent >= 90 ? Glass.WarnFill : Glass.AccentFill, 4));
             }
             var pc = new StackPanel();
             pc.Children.Add(Glass.Title("電腦"));
@@ -648,7 +650,7 @@ namespace IslandBar
                 if (d == DateTime.Today && DateTime.Now.Hour >= StartHour)
                 {
                     double ny = (DateTime.Now - d.Date.AddHours(StartHour)).TotalHours * hourH;
-                    var nowLine = new Border { Height = 2, Background = Glass.Warn, IsHitTestVisible = false };
+                    var nowLine = new Border { Height = 2, Background = Glass.WarnFill, IsHitTestVisible = false };
                     col.SizeChanged += (s, e) => nowLine.Width = e.NewSize.Width;
                     Canvas.SetTop(nowLine, ny);
                     col.Children.Add(nowLine);
