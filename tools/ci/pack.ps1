@@ -4,7 +4,9 @@ function Out([string]$text) { Add-Content -Path (Join-Path $res 'pack.txt') -Val
 $one = '-p:PublishSingleFile=true', '-p:IncludeNativeLibrariesForSelfExtract=true'
 $variants = @(
     @('免安裝版：單檔＋壓縮', ($one + '-p:EnableCompressionInSingleFile=true')),
-    @('安裝版：一般檔案', @('-p:PublishSingleFile=false'))
+    @('一般檔案', @('-p:PublishSingleFile=false')),
+    @('單檔、不壓縮、原生元件放旁邊', @('-p:PublishSingleFile=true', '-p:EnableCompressionInSingleFile=false', '-p:IncludeNativeLibrariesForSelfExtract=false')),
+    @('單檔、不壓縮、原生元件自己解壓', ($one + '-p:EnableCompressionInSingleFile=false'))
 )
 $i = 0
 foreach ($v in $variants) {
@@ -15,6 +17,7 @@ foreach ($v in $variants) {
     if (-not (Test-Path $exe)) { Out "[$($v[0])] 編譯失敗"; Out ((Select-String "pack$i.log" -Pattern 'error' | Select-Object -First 5 | ForEach-Object Line) -join "`n"); continue }
     $size = (Get-ChildItem $dir -Recurse -File | Measure-Object Length -Sum).Sum / 1MB
     $n = (Get-ChildItem $dir -Recurse -File).Count
+    if ($n -lt 20) { Out ('    ' + ((Get-ChildItem $dir -Recurse -File | ForEach-Object { '{0} {1:0.0}' -f $_.Name, ($_.Length / 1MB) }) -join '、')) }
     $zip = Join-Path $env:RUNNER_TEMP "pack$i.zip"
     Compress-Archive -Path "$dir\*" -DestinationPath $zip -Force -CompressionLevel Optimal
     New-Settings @{}
@@ -33,9 +36,9 @@ foreach ($v in $variants) {
         $h += $sw.ElapsedMilliseconds
     }
     Out ("    狀態列指令（ms）：" + ($h -join '  '))
-    if ($i -eq 1) {
-        # 包成單一 exe 時，原生元件要先解壓才能用：每一種轉換都跑一次（安裝版由 [health] 測）
-        $hd = Join-Path $res 'portable-health'; New-Item -ItemType Directory -Force $hd | Out-Null
+    if ($i -eq 1 -or $i -eq 3) {
+        # 包成單一 exe 時，原生元件的找法不一樣：每一種轉換都跑一次（一般檔案由 [health] 測）
+        $hd = Join-Path $res "pack$i-health"; New-Item -ItemType Directory -Force $hd | Out-Null
         $p = Start-Process -FilePath $exe -ArgumentList '--health-test', $hd -PassThru
         if (-not $p.WaitForExit(900000)) { Stop-Process $p -Force; Out '    轉換測試逾時' }
         Out ('    ' + ((Get-Content (Join-Path $hd 'health.txt') -Encoding utf8 -ErrorAction SilentlyContinue | Select-String '^轉換：' | ForEach-Object Line) -join ' '))
