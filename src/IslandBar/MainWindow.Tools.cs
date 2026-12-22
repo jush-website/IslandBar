@@ -96,8 +96,9 @@ namespace IslandBar
                 {
                     case "image":
                         _ignoreClip = false;
-                        Clipboard.SetImage(bmp);
-                        ShowHud(GText, null, null, $"已複製圖片 {bmp.PixelWidth}×{bmp.PixelHeight}", TimeSpan.FromSeconds(3));
+                        if (!bmp.IsFrozen && bmp.CanFreeze) bmp.Freeze();
+                        bool copied = await ClipboardWriter.SetImageAsync(bmp);
+                        ShowHud(GText, null, null, copied ? $"已複製圖片 {bmp.PixelWidth}×{bmp.PixelHeight}" : "複製失敗：剪貼簿正被別的程式佔用，請再試一次", TimeSpan.FromSeconds(3));
                         return;
                     case "save":
                         SaveSnip(bmp);

@@ -1,6 +1,5 @@
 using System;
 using System.IO;
-using System.Linq;
 using System.Net.NetworkInformation;
 using System.Runtime.InteropServices;
 using Forms = System.Windows.Forms;
@@ -97,14 +96,18 @@ namespace IslandBar.Services
             try
             {
                 long rx = 0, tx = 0;
-                foreach (var ni in NetworkInterface.GetAllNetworkInterfaces())
+                var nics = NicCache.Up();
+                // 網路卡清單變了：總量會突然跳一大截，這次只重新起算，不要算成網速
+                if (_nicVersion != NicCache.Version) { _nicVersion = NicCache.Version; _prevNetTime = DateTime.MinValue; }
+                foreach (var ni in nics)
                 {
-                    if (ni.OperationalStatus != OperationalStatus.Up) continue;
-                    if (ni.NetworkInterfaceType == NetworkInterfaceType.Loopback ||
-                        ni.NetworkInterfaceType == NetworkInterfaceType.Tunnel) continue;
-                    var st = ni.GetIPStatistics();
-                    rx += st.BytesReceived;
-                    tx += st.BytesSent;
+                    try
+                    {
+                        var st = ni.GetIPStatistics();
+                        rx += st.BytesReceived;
+                        tx += st.BytesSent;
+                    }
+                    catch (NetworkInformationException) { }   // 剛被拔掉
                 }
 
                 var now = DateTime.UtcNow;
@@ -122,16 +125,16 @@ namespace IslandBar.Services
             catch { }
         }
 
+        private int _nicVersion = -1;
         private int _diskCounter;
         private void UpdateDisk()
         {
-            if (_diskCounter++ % 10 != 0) return; // 每 10 次更新一次就好
+            if (_diskCounter++ % 30 != 0) return; // 半分鐘更新一次就好
             try
             {
-                string sysRoot = Path.GetPathRoot(Environment.SystemDirectory) ?? "C:\\";
-                var d = DriveInfo.GetDrives().FirstOrDefault(x => x.IsReady &&
-                        string.Equals(x.Name, sysRoot, StringComparison.OrdinalIgnoreCase));
-                if (d == null) return;
+                // 只問系統碟。以前是把所有磁碟都問一遍，會一直吵醒睡著的硬碟，網路磁碟斷線時還會等很久
+                var d = new DriveInfo(Path.GetPathRoot(Environment.SystemDirectory) ?? "C:\\");
+                if (!d.IsReady) return;
                 double total = d.TotalSize / 1024.0 / 1024 / 1024;
                 double free = d.AvailableFreeSpace / 1024.0 / 1024 / 1024;
                 DiskPercent = total > 0 ? (total - free) / total * 100 : 0;

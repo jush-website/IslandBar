@@ -33,9 +33,11 @@ jobs:
       - name: Run checks
         shell: pwsh
         continue-on-error: true
+        timeout-minutes: 62
         run: ./tools/ci/work.ps1
 
       - name: Push results to ci-work branch
+        if: always()
         shell: bash
         run: |
           mkdir -p results && cd results

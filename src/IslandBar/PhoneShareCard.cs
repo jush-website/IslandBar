@@ -131,7 +131,7 @@ namespace IslandBar
                 side.Children.Add(g);
             }
             _url = new TextBlock { Foreground = Dim, FontSize = 11, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 4, 0, 0), Cursor = Cursors.Hand, ToolTip = "按一下複製網址" };
-            _url.MouseLeftButtonUp += (s, e) => { try { Clipboard.SetText(_fullUrl); _url.Text = "已複製網址"; } catch { } };
+            _url.MouseLeftButtonUp += async (s, e) => { if (await ClipboardWriter.SetTextAsync(_fullUrl)) _url.Text = "已複製網址"; };
             side.Children.Add(_url);
             _net = LinkButton("");
             _net.FontSize = 11.5;
@@ -309,7 +309,7 @@ namespace IslandBar
             var r = Row("txt:" + Guid.NewGuid().ToString("N"), "", PhoneShare.OneLine(text, 60), insert: true);
             r.Sub.Text = $"✓ 手機傳來的文字，已複製到剪貼簿 · {DateTime.Now:HH:mm}";
             r.Sub.Foreground = Accent;
-            r.SetActions(MiniChip("", "複製", () => { try { Clipboard.SetText(text); r.Sub.Text = "已複製"; } catch { } }));
+            r.SetActions(MiniChip("", "複製", async () => { if (await ClipboardWriter.SetTextAsync(text)) r.Sub.Text = "已複製"; }));
             r.Name.ToolTip = text.Length > 600 ? text[..600] + "…" : text;
         }
 

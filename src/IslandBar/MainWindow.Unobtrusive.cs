@@ -15,7 +15,8 @@ namespace IslandBar
     /// 3. 收合時點擊穿透：點下去直接點到動態島底下的東西；按住 Ctrl、停一下或拖檔案過來才變回可以點。
     /// 4. 前景視窗放到最大時：動態島變淡或收到邊緣。
     /// 5. 點動態島以外的地方就收起；快捷鍵暫時隱藏、展開／收起。
-    /// 全部用一個 50ms 的輕量計時器讀游標位置（視窗穿透時收不到滑鼠事件）。
+    /// 用一個輕量計時器讀游標位置（視窗穿透時收不到滑鼠事件）：游標在附近時 50 毫秒看一次，離很遠時放慢，
+    /// 動態島根本沒顯示（隱藏、全螢幕、工作列模式收合）時整個停掉。
     /// </summary>
     public partial class MainWindow
     {
@@ -33,8 +34,7 @@ namespace IslandBar
         private Point _lastCursor;
         private DateTime _lastCursorAt = DateTime.UtcNow;
         private bool _wasInside;
-        private bool _maxActive;           // 前景有放到最大的視窗（同一個螢幕）
-        private int _maxCheckCounter;
+        private bool _maxActive;           // 前景有放到最大的視窗（同一個螢幕）；由背景的「看守」更新
         private bool _maxFaded;
         private bool _mouseWasDown;
         private DateTime _expandedAt;
@@ -47,20 +47,51 @@ namespace IslandBar
         {
             _intentTimer.Tick -= IntentTick;
             _intentTimer.Tick += IntentTick;
-            _intentTimer.Start();
+            PaceTimers();
+        }
+
+        private const int IntentNearMs = 50, IntentFarMs = 125;
+
+        /// <summary>動態島現在有沒有畫在螢幕上</summary>
+        private bool IslandShown => Island != null && Island.Visibility == Visibility.Visible;
+
+        /// <summary>
+        /// 計時器的節奏：看得到、用得到才跑快。看不到動態島時（工作列模式平常就是這樣）停掉讀游標的計時器，
+        /// 時鐘那個計時器也放慢，讓電腦可以多休息。
+        /// </summary>
+        private void PaceTimers()
+        {
+            bool shown = IslandShown;
+            if (shown && !_intentTimer.IsEnabled)
+            {
+                // 重新開始：把上次的狀態清乾淨，免得把「剛剛按著的滑鼠」當成點旁邊
+                _dwellMs = 0;
+                _lastCursorAt = DateTime.UtcNow;
+                if (NativeMethods.GetCursorPos(out var p)) _lastCursor = new Point(p.X, p.Y);
+                _mouseWasDown = KeyDown(VK_LBUTTON) || KeyDown(VK_RBUTTON);
+                _wasInside = false;
+                _intentTimer.Interval = TimeSpan.FromMilliseconds(IntentNearMs);
+                _intentTimer.Start();
+            }
+            else if (!shown && _intentTimer.IsEnabled) _intentTimer.Stop();
+            _wantTop = shown;
+
+            var ui = TimeSpan.FromMilliseconds(_mode == IslandMode.Expanded || _timerRunning ? 500 : shown ? 1000 : 5000);
+            if (_uiTimer.Interval != ui) _uiTimer.Interval = ui;
         }
 
         /// <summary>游標在不在動態島（或旁邊的對話鈕、電量泡泡）上；視窗穿透時也算得出來</summary>
-        private bool CursorOverIsland(out Point screen, out bool overFab)
+        private bool CursorOverIsland(out Point screen, out bool overFab, out bool near)
         {
             NativeMethods.GetCursorPos(out var p);
             screen = new Point(p.X, p.Y);
-            overFab = false;
+            overFab = near = false;
             if (!IsVisible || _hwnd == IntPtr.Zero) return false;
             try
             {
                 if (Island.Visibility != Visibility.Visible) return false;   // 藏起來（工作列模式、隱藏）時不算
-                if (Inside(Island, screen, 2)) return true;
+                near = Inside(Island, screen, 260);
+                if (near && Inside(Island, screen, 2)) return true;
                 // 旁邊的對話表情鈕、電量泡泡：小小的按鈕，不穿透、不用停，一移上去就能按
                 if (FabBar.Visibility == Visibility.Visible && Inside(FabBar, screen, 3)) { overFab = true; return false; }
             }
@@ -77,7 +108,7 @@ namespace IslandBar
 
         private void IntentTick(object sender, EventArgs e)
         {
-            try { IntentTickCore(); }
+            try { using (Perf.Track("看游標")) IntentTickCore(); }
             catch (Exception ex) { Log.Error("IntentTick", ex); }
         }
 
@@ -85,28 +116,15 @@ namespace IslandBar
         {
             var now = DateTime.UtcNow;
             double dt = Math.Max(1, (now - _lastCursorAt).TotalMilliseconds);
-            bool inside = CursorOverIsland(out var screen, out bool overFab);
+            bool inside = CursorOverIsland(out var screen, out bool overFab, out bool near);
+            var pace = TimeSpan.FromMilliseconds(near || overFab || _mode != IslandMode.Compact || _dragging ? IntentNearMs : IntentFarMs);
+            if (_intentTimer.Interval != pace) _intentTimer.Interval = pace;
             double speed = (screen - _lastCursor).Length / dt;   // 實體像素／毫秒
             _lastCursor = screen;
             _lastCursorAt = now;
             bool lDown = KeyDown(VK_LBUTTON);
             bool hidden = _userHidden || _fullscreenHidden;
 
-            // ---- 前景視窗放到最大（每 0.5 秒看一次）----
-            if (++_maxCheckCounter >= 10)
-            {
-                _maxCheckCounter = 0;
-                bool max = _settings.MaximizedBehavior is "fade" or "hide" && ForegroundMaximizedOnMyMonitor();
-                if (max != _maxActive)
-                {
-                    _maxActive = max;
-                    if (_settings.MaximizedBehavior == "hide")
-                    {
-                        if (max && _mode == IslandMode.Compact && !inside) ScheduleAutoHide();
-                        else if (!max && _hiddenToEdge && !_settings.AutoHide) SetEdgeHidden(false, animate: true);
-                    }
-                }
-            }
             UpdateMaximizedFade(inside || overFab);
 
             // ---- 收合時：停一下才展開（快速劃過不算）----
@@ -178,19 +196,16 @@ namespace IslandBar
             NativeMethods.SetWindowLong(_hwnd, NativeMethods.GWL_EXSTYLE, ex);
         }
 
-        /// <summary>前景是不是一個放到最大的普通視窗，而且跟動態島在同一個螢幕</summary>
+        /// <summary>前景是不是一個放到最大的普通視窗，而且跟動態島在同一個螢幕（背景執行緒呼叫）</summary>
         private bool ForegroundMaximizedOnMyMonitor()
         {
-            try
-            {
-                var fg = NativeMethods.GetForegroundWindow();
-                if (fg == IntPtr.Zero || fg == _hwnd || !NativeMethods.IsZoomed(fg)) return false;
-                string cls = NativeMethods.GetClassName(fg);
-                if (cls is "Progman" or "WorkerW" or "Shell_TrayWnd" or "Shell_SecondaryTrayWnd") return false;
-                foreach (Window w in Application.Current.Windows) if (HandleOf(w) == fg) return false;   // 自己的視窗（主視窗放到最大不算）
-                return NativeMethods.MonitorFromWindow(fg, NativeMethods.MONITOR_DEFAULTTONEAREST) == IslandMonitorHandle();
-            }
-            catch { return false; }
+            var fg = NativeMethods.GetForegroundWindow();
+            if (fg == IntPtr.Zero || fg == _hwnd || !NativeMethods.IsZoomed(fg)) return false;
+            string cls = NativeMethods.GetClassName(fg);
+            if (cls is "Progman" or "WorkerW" or "Shell_TrayWnd" or "Shell_SecondaryTrayWnd") return false;
+            NativeMethods.GetWindowThreadProcessId(fg, out uint pid);
+            if (pid == (uint)Environment.ProcessId) return false;   // 自己的視窗（主視窗放到最大不算）
+            return NativeMethods.MonitorFromWindow(fg, NativeMethods.MONITOR_DEFAULTTONEAREST) == IslandMonitorHandle();
         }
 
         /// <summary>有視窗放到最大時變淡（滑鼠移上去、有通知、展開時恢復）</summary>

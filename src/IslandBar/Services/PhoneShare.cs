@@ -192,9 +192,14 @@ namespace IslandBar.Services
                 catch (OperationCanceledException) { break; }
                 catch (ObjectDisposedException) { break; }
                 catch (Exception ex) { Log.Write("PhoneShare: accept " + ex.Message); await Task.Delay(200); continue; }
-                _ = Task.Run(() => HandleAsync(c));
+                // 手機開網頁、上傳、下載加起來用不到幾條；同時太多就是不正常，直接關掉
+                if (Interlocked.Increment(ref _open) > MaxOpen) { Interlocked.Decrement(ref _open); c.Dispose(); continue; }
+                _ = Task.Run(async () => { try { await HandleAsync(c); } finally { Interlocked.Decrement(ref _open); } });
             }
         }
+
+        private const int MaxOpen = 48;
+        private int _open;
 
         private sealed class Request
         {
@@ -435,16 +440,23 @@ namespace IslandBar.Services
             catch { await SendAsync(ns, 410, "text/plain; charset=utf-8", Encoding.UTF8.GetBytes("電腦上找不到這個檔案了")); return; }
             using (fs)
             {
+                long size = fs.Length;
                 string ascii = new string(o.Name.Select(ch => ch < 128 && ch >= 32 && ch != '"' && ch != '\\' ? ch : '_').ToArray());
                 string disp = $"Content-Disposition: {(inline ? "inline" : "attachment")}; filename=\"{ascii}\"; filename*=UTF-8''{Uri.EscapeDataString(o.Name)}\r\n";
-                string head = $"HTTP/1.1 200 OK\r\nContent-Type: {MimeOf(o.Name)}\r\nContent-Length: {fs.Length}\r\n{disp}Cache-Control: no-store\r\nConnection: close\r\n\r\n";
+                string head = $"HTTP/1.1 200 OK\r\nContent-Type: {MimeOf(o.Name)}\r\nContent-Length: {size}\r\n{disp}Cache-Control: no-store\r\nConnection: close\r\n\r\n";
                 var hb = Encoding.UTF8.GetBytes(head);
                 await ns.WriteAsync(hb, _cts.Token);
+                // 只送一開始說好的長度（檔案可能還在變大）；手機一分鐘都沒收就當作斷線
+                long left = size;
                 var buf = new byte[1 << 16];
-                int n;
-                while ((n = await fs.ReadAsync(buf, _cts.Token)) > 0)
+                using var slow = CancellationTokenSource.CreateLinkedTokenSource(_cts.Token);
+                while (left > 0)
                 {
-                    await ns.WriteAsync(buf.AsMemory(0, n), _cts.Token);
+                    int n = await fs.ReadAsync(buf.AsMemory(0, (int)Math.Min(buf.Length, left)), _cts.Token);
+                    if (n <= 0) return;   // 檔案變短了：直接斷線，手機會知道沒下載完
+                    slow.CancelAfter(TimeSpan.FromSeconds(60));
+                    await ns.WriteAsync(buf.AsMemory(0, n), slow.Token);
+                    left -= n;
                     Touch();
                 }
                 await ns.FlushAsync();

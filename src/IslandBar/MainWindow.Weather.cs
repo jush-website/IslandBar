@@ -71,7 +71,7 @@ namespace IslandBar
 
             BuildHours(f);
             BuildDays(f);
-            RaiseDataChanged();
+            RaiseDataChanged("weather");
         }
 
         private static string SunText(Forecast f)
@@ -250,7 +250,7 @@ namespace IslandBar
         // ================================================================
 
         /// <summary>天氣、行程或 AI 額度有更新</summary>
-        public event Action DataChanged;
+        public event Action<string> DataChanged;
 
         public Forecast CurrentForecast => _forecast;
         public IReadOnlyList<CalEvent> CalendarEvents => _calendar.Events;
@@ -260,6 +260,6 @@ namespace IslandBar
         public SystemStats Stats => _stats;
         public GpuService Gpu => _gpu;
 
-        private void RaiseDataChanged() => DataChanged?.Invoke();
+        private void RaiseDataChanged(string what) => DataChanged?.Invoke(what);
     }
 }

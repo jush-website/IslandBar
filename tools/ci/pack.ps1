@@ -22,10 +22,10 @@ foreach ($v in $variants) {
     Compress-Archive -Path "$dir\*" -DestinationPath $zip -Force -CompressionLevel Optimal
     New-Settings @{}
     $times = @()
-    for ($k = 0; $k -lt 5; $k++) { Stop-App; $a = Start-App $exe $true; $times += ('{0}/{1}' -f $a.First, $a.Strip); Start-Sleep -Milliseconds 1500 }
-    Start-Sleep -Seconds 60
+    for ($k = 0; $k -lt 4; $k++) { Stop-App; $a = Start-App $exe $true; $times += ('{0}/{1}' -f $a.First, $a.Strip); Start-Sleep -Milliseconds 1500 }
+    Start-Sleep -Seconds 40
     Out ("[{0}] {1} 個檔、{2:0} MB（壓成 zip {3:0} MB）；啟動 ms {4}；{5}" -f $v[0], $n, $size, ((Get-Item $zip).Length / 1MB), ($times -join '  '), (Get-Mem $a.P))
-    Out ("    閒置：" + (Measure-Idle $a.P 40))
+    Out ("    閒置：" + (Measure-Idle $a.P 30))
     # hook／狀態列：每次都要重新開一個程式，量一次要多久
     Stop-App
     $h = @()

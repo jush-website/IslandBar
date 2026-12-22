@@ -99,6 +99,7 @@ namespace IslandBar.Services
         private ProviderUsage _claudeLive;
         private DateTime _claudeNextFetch = DateTime.MinValue;
         private string _claudeProblem = ClaudeTemporaryProblem;
+        private int _claudeCliFails;
         private bool _claudeAuthFailed;   // 刷新後還是 401 = 真的要重新登入
         private DateTime _codexRefreshFailedAt = DateTime.MinValue;
         private (int port, string token, bool secure)? _agConn;
@@ -132,6 +133,7 @@ namespace IslandBar.Services
         public void RefreshSoon()
         {
             _claudeNextFetch = DateTime.MinValue;
+            _claudeCliFails = 0;
             _claudeLive = null;
             _claudeDiagLogged = false;
             _claudeAuthFailed = false;
@@ -309,7 +311,6 @@ namespace IslandBar.Services
             if (!Directory.Exists(home) && Where("codex") == null)
                 return new ProviderUsage { Id = "codex", Name = "Codex", Installed = false, Message = "這台電腦尚未安裝 Codex。" };
 
-            var fromLogs = ReadCodexLogs(home);
             try
             {
                 JsonDocument live;
@@ -339,7 +340,7 @@ namespace IslandBar.Services
             }
             catch (Exception ex)
             {
-                var r = CodexLogFallback(fromLogs, ex as QuotaHttpException);
+                var r = CodexLogFallback(ReadCodexLogs(home), ex as QuotaHttpException);
                 if (r.Attention == null && (ex.Message.Contains("access token not found") || ex is FileNotFoundException))
                 {
                     r.Attention = "Codex 尚未登入";
@@ -348,7 +349,7 @@ namespace IslandBar.Services
                 }
                 return r;
             }
-            return CodexLogFallback(fromLogs, null);
+            return CodexLogFallback(ReadCodexLogs(home), null);
         }
 
         private sealed class QuotaHttpException : Exception
@@ -474,6 +475,14 @@ namespace IslandBar.Services
             return r;
         }
 
+        private static string _codexLogSig;
+        private static DateTimeOffset _codexLogTime;
+        private static string _codexLogLine;
+
+        /// <summary>
+        /// 從 Codex 的對話紀錄找最後一次回報的額度。即時查詢失敗時才需要（以前每分鐘都先讀 40 個檔案、每個 1 MB，查得到時根本用不到）；
+        /// 紀錄檔沒變就用上次找到的。
+        /// </summary>
         private static ProviderUsage ReadCodexLogs(string home)
         {
             var result = new ProviderUsage { Id = "codex", Name = "Codex", Installed = true, Available = false, Message = "已安裝 Codex，但尚未找到用量資料；請先執行一次 Codex。" };
@@ -486,6 +495,8 @@ namespace IslandBar.Services
 
                 DateTimeOffset newestTime = DateTimeOffset.MinValue;
                 string newestLine = null;
+                string logSig = string.Join("|", files.Select(f => f.Name + f.LastWriteTimeUtc.Ticks + "," + f.Length));
+                if (logSig == _codexLogSig) { newestTime = _codexLogTime; newestLine = _codexLogLine; files.Clear(); }
                 foreach (var f in files)
                 {
                     string tail;
@@ -507,6 +518,9 @@ namespace IslandBar.Services
                         catch { }
                     }
                 }
+                _codexLogSig = logSig;
+                _codexLogTime = newestTime;
+                _codexLogLine = newestLine;
                 if (newestLine == null) return result;
 
                 using var doc = JsonDocument.Parse(newestLine);
@@ -934,6 +948,7 @@ namespace IslandBar.Services
                                 Windows = windows, UpdatedAt = DateTimeOffset.Now
                             };
                             _claudeNextFetch = DateTime.UtcNow + ClaudeInterval;
+                            _claudeCliFails = 0;
                             _claudeAuthFailed = false;
                             _claudeLive = live;
                             SaveClaudeCache(live);
@@ -945,7 +960,10 @@ namespace IslandBar.Services
                 {
                     int status = (ex as QuotaHttpException)?.Status ?? 0;
                     if (status == 401 || status == 403) _claudeAuthFailed = true;
-                    _claudeNextFetch = DateTime.UtcNow + (status == 429 ? TimeSpan.FromMinutes(5) : ClaudeInterval);
+                    // 請 Claude Code 刷新憑證要開一次它的程式（最多 15 秒）：連續失敗就越等越久，不要每 3 分鐘開一次
+                    bool cliFailed = ex.Message.Contains("CLI refresh");
+                    _claudeCliFails = cliFailed ? _claudeCliFails + 1 : 0;
+                    _claudeNextFetch = DateTime.UtcNow + (status == 429 ? TimeSpan.FromMinutes(5) : cliFailed ? TimeSpan.FromMinutes(Math.Min(30, 3 * Math.Pow(2, _claudeCliFails - 1))) : ClaudeInterval);
                     _claudeProblem = ClaudeLoggedIn() ? ClaudeTemporaryProblem : ClaudeLoginHint;
                     Log.Write("Claude usage fetch failed: " + ex.Message);
                 }
@@ -987,8 +1005,7 @@ namespace IslandBar.Services
         // ================================================================
 
         /// <summary>IslandBar.exe --statusline 寫的檔案：Claude Code 每次更新狀態列時的 rate_limits</summary>
-        public static string StatusLineFile =>
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "IslandBar", "claude-statusline.json");
+        public static string StatusLineFile => HookBridge.StatusLineFile;
 
         private static ProviderUsage NewerClaude(ProviderUsage statusLine, ProviderUsage other) =>
             statusLine != null && (other?.UpdatedAt == null || statusLine.UpdatedAt > other.UpdatedAt) ? statusLine : other;
@@ -1028,13 +1045,12 @@ namespace IslandBar.Services
         {
             try
             {
-                Directory.CreateDirectory(Path.GetDirectoryName(ClaudeCacheFile));
                 var data = new
                 {
                     updatedAt = live.UpdatedAt,
                     windows = live.Windows.Select(w => new { label = w.Label, usedPercent = w.UsedPercent, resetsAt = w.ResetsAt })
                 };
-                File.WriteAllText(ClaudeCacheFile, JsonSerializer.Serialize(data));
+                SafeFile.WriteLater(ClaudeCacheFile, JsonSerializer.Serialize(data));
             }
             catch { }
         }
@@ -1117,11 +1133,10 @@ namespace IslandBar.Services
                 if (r != null) return r;
                 _agConn = null;
             }
-            // 找程序要開 PowerShell（約 1 秒），Antigravity 沒開時最多每 30 秒找一次
             if (DateTime.UtcNow < _agNextDiscovery) return null;
             _agNextDiscovery = DateTime.UtcNow.AddSeconds(30);
 
-            var servers = await FindAntigravityServers();
+            var servers = FindAntigravityServers();
             if (servers.Count == 0) { _agProblem = "not-running"; AgDiag("沒有找到執行中的 Antigravity 背景服務（language_server）"); return null; }
             if (servers.All(sv => sv.token == null && sv.extToken == null)) { _agProblem = "no-token"; AgDiag("找到程序但讀不到連線 token（命令列和 daemon 檔都沒有）：" + string.Join(" / ", servers.Select(sv => sv.desc))); return null; }
 
@@ -1260,45 +1275,22 @@ namespace IslandBar.Services
         }
 
         /// <summary>找所有 Antigravity 的 language_server 程序；desc 是給記錄檔看的說明（只有參數名稱，不含 token 值）</summary>
-        private static async Task<List<(string token, List<int> ports, int extPort, string extToken, string desc)>> FindAntigravityServers()
+        private static List<(string token, List<int> ports, int extPort, string extToken, string desc)> FindAntigravityServers()
         {
-            // 程式名稱依版本可能是 language_server.exe、language_server_windows_x64.exe 或 language-server.exe
-            const string script =
-                "$ps = @(Get-CimInstance Win32_Process -Filter \"Name LIKE 'language%server%'\" | Where-Object { $_.CommandLine -match 'antigravity' }); " +
-                "$out = @($ps | ForEach-Object { [pscustomobject]@{ name = $_.Name; pid = $_.ProcessId; cmd = $_.CommandLine; " +
-                "ports = @(Get-NetTCPConnection -State Listen -OwningProcess $_.ProcessId -ErrorAction SilentlyContinue | Select-Object -ExpandProperty LocalPort -Unique) } }); " +
-                "ConvertTo-Json -InputObject $out -Compress -Depth 4";
             var list = new List<(string token, List<int> ports, int extPort, string extToken, string desc)>();
             try
             {
-                string encoded = Convert.ToBase64String(Encoding.Unicode.GetBytes(script));
-                var psi = new ProcessStartInfo("powershell.exe", "-NoProfile -NonInteractive -EncodedCommand " + encoded)
+                // 程式名稱依版本可能是 language_server.exe、language_server_windows_x64.exe 或 language-server.exe
+                foreach (var (pid, name) in NativeProcess.Find(n => n.StartsWith("language", StringComparison.OrdinalIgnoreCase) && n.IndexOf("server", StringComparison.OrdinalIgnoreCase) > 0))
                 {
-                    CreateNoWindow = true, UseShellExecute = false, RedirectStandardOutput = true, StandardOutputEncoding = Encoding.UTF8
-                };
-                using var p = Process.Start(psi);
-                var outTask = p.StandardOutput.ReadToEndAsync();
-                if (await Task.WhenAny(outTask, Task.Delay(15000)) != outTask) { try { p.Kill(); } catch { } return list; }
-                string output = outTask.Result.Trim();
-                if (string.IsNullOrEmpty(output)) return list;
-                using var doc = JsonDocument.Parse(output);
-                var items = doc.RootElement.ValueKind == JsonValueKind.Array ? doc.RootElement.EnumerateArray().ToList() : new List<JsonElement> { doc.RootElement };
-                foreach (var it in items)
-                {
-                    string cmd = it.TryGetProperty("cmd", out var c) && c.ValueKind == JsonValueKind.String ? c.GetString() ?? "" : "";
-                    int pid = it.TryGetProperty("pid", out var pe) && pe.TryGetInt32(out int pv) ? pv : 0;
-                    string name = it.TryGetProperty("name", out var n) && n.ValueKind == JsonValueKind.String ? n.GetString() : "?";
+                    string cmd = NativeProcess.CommandLine(pid) ?? "";
+                    if (cmd.IndexOf("antigravity", StringComparison.OrdinalIgnoreCase) < 0) continue;
                     string Arg(string flag)
                     {
                         var m = Regex.Match(cmd, @"(?:^|\s)--" + flag + @"(?:=|\s+)""?([^\s""]+)");
                         return m.Success ? m.Groups[1].Value : null;
                     }
-                    var ports = new List<int>();
-                    if (it.TryGetProperty("ports", out var ps))
-                    {
-                        if (ps.ValueKind == JsonValueKind.Array) { foreach (var x in ps.EnumerateArray()) if (x.TryGetInt32(out int v) && !ports.Contains(v)) ports.Add(v); }
-                        else if (ps.TryGetInt32(out int single)) ports.Add(single);
-                    }
+                    var ports = NativeProcess.ListeningPorts(pid);
                     int.TryParse(Arg("extension_server_port"), out int extPort);
                     // 記錄檔只寫參數名稱（app_data_dir 寫值），token 不寫
                     var flags = Regex.Matches(cmd, @"(?:^|\s)--([A-Za-z0-9_\-]+)").Select(m => m.Groups[1].Value).Distinct().ToList();

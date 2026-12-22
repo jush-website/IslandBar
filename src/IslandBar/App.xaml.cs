@@ -39,43 +39,6 @@ namespace IslandBar
         {
             base.OnStartup(e);
 
-            // Claude Code / Codex 的 hook 呼叫：把事件轉給正在執行的動態島就結束
-            // Claude Code 的狀態列：存下額度、輸出一行文字就結束
-            if (e.Args.Length >= 1 && e.Args[0] == "--statusline")
-            {
-                try { HookBridge.RunStatusLine(); } catch { }
-                Shutdown();
-                return;
-            }
-
-            // 測試／指令列用：加上或拿掉「用狀態列取得 Claude 額度」
-            if (e.Args.Length >= 1 && (e.Args[0] == "--statusline-install" || e.Args[0] == "--statusline-uninstall"))
-            {
-                try
-                {
-                    if (e.Args[0] == "--statusline-install") HookBridge.InstallClaudeStatusLine();
-                    else HookBridge.UninstallClaudeStatusLine();
-                }
-                catch (Exception ex) { Log.Error("StatusLineCli", ex); }
-                Shutdown();
-                return;
-            }
-
-            if (e.Args.Length >= 1 && e.Args[0] == "--hook")
-            {
-                try { HookBridge.RunClient(e.Args); } catch { }
-                Shutdown();
-                return;
-            }
-
-            // 從安裝程式（msiexec）開起來的會帶著「重新導向防護」，讀不到 junction 後面的 C:\Users\…\.claude：
-            // 透過 explorer 重新開一次，變成跟從開始功能表開的一樣
-            if (Stability.RelaunchWithoutRedirectionGuard(e.Args))
-            {
-                Shutdown();
-                return;
-            }
-
             // 當掉 / 卡住後自動重開的新程序：等舊的結束再接手
             Stability.WaitForPrevious(e.Args);
             _mutex = new Mutex(true, "IslandBar_SingleInstance_Mutex", out bool isNew);
@@ -115,6 +78,11 @@ namespace IslandBar
             _window.Show();
 
             CreateTrayIcon();
+            if (AppSettings.LoadProblem != null)
+            {
+                Balloon("IslandBar 設定", AppSettings.LoadProblem + "。", Forms.ToolTipIcon.Warning);
+                AppSettings.LoadProblem = null;
+            }
             int shotIdx = Array.IndexOf(e.Args, "--shot");
             if (shotIdx >= 0 && shotIdx + 1 < e.Args.Length) RunShots(e.Args[shotIdx + 1]);
             int hIdx = Array.IndexOf(e.Args, "--health-test");
@@ -147,6 +115,8 @@ namespace IslandBar
             first.Start();
             _updateTimer.Tick += async (s, ev) => await CheckForUpdatesAsync(false);
             _updateTimer.Start();
+            // 舊版留下來的安裝檔、解壓縮檔：晚一點在背景清
+            Task.Delay(TimeSpan.FromSeconds(90)).ContinueWith(_ => UpdateService.CleanLeftovers());
         }
 
         // ================================================================
@@ -754,8 +724,10 @@ namespace IslandBar
                 _tray.Visible = false;
                 _tray.Dispose();
             }
+            SafeFile.FlushAll();   // 還在背景寫的設定先寫完
             try { _mutex?.ReleaseMutex(); } catch { }
             base.OnExit(e);
+            Log.Flush();
         }
     }
 }

@@ -11,6 +11,8 @@
     <LangVersion>latest</LangVersion>
     <AssemblyName>IslandBar</AssemblyName>
     <RootNamespace>IslandBar</RootNamespace>
+    <!-- 自己的進入點：hook、狀態列指令不用載入畫面元件（見 Program.cs） -->
+    <StartupObject>IslandBar.Program</StartupObject>
     <Version Condition="'$(Version)' == '' Or '$(Version)' == '1.0.0'">$([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)..\..\version.txt').Trim())</Version>
     <ApplicationIcon>Assets\island.ico</ApplicationIcon>
     <Product>IslandBar</Product>
@@ -20,7 +22,6 @@
   <ItemGroup>
     <PackageReference Include="NAudio.Wasapi" Version="2.2.1" />
     <PackageReference Include="org.k2fsa.sherpa.onnx" Version="2.0.1" />
-    <PackageReference Include="System.Diagnostics.PerformanceCounter" Version="8.0.1" />
     <PackageReference Include="PDFsharp" Version="6.1.1" />
     <PackageReference Include="PdfPig" Version="0.1.9" />
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.2792.45" />

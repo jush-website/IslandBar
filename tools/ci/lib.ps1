@@ -65,7 +65,7 @@ public static class W
 }
 '@
 
-$script:DataDir = Join-Path $env:APPDATA 'IslandBar'
+$global:DataDir = Join-Path $env:APPDATA 'IslandBar'
 
 # 跟使用者的設定相近（不含任何個人資料）：工作列條＋一個桌面小工具＋PAIR 監控
 function New-Settings([hashtable]$over) {
@@ -78,9 +78,9 @@ function New-Settings([hashtable]$over) {
         Widgets = @(@{ Id = 'w1'; Left = 600; Top = 40; Scale = 1; Sections = @('clock', 'weather', 'events', 'boost'); Opacity = 0.7; Width = 324; Height = 489; Style = 'dark' })
     }
     foreach ($k in $over.Keys) { $s[$k] = $over[$k] }
-    Remove-Item $script:DataDir -Recurse -Force -ErrorAction SilentlyContinue
-    New-Item -ItemType Directory -Force $script:DataDir | Out-Null
-    [IO.File]::WriteAllText((Join-Path $script:DataDir 'settings.json'), ($s | ConvertTo-Json -Depth 8), [Text.UTF8Encoding]::new($false))
+    Remove-Item $global:DataDir -Recurse -Force -ErrorAction SilentlyContinue
+    New-Item -ItemType Directory -Force $global:DataDir | Out-Null
+    [IO.File]::WriteAllText((Join-Path $global:DataDir 'settings.json'), ($s | ConvertTo-Json -Depth 8), [Text.UTF8Encoding]::new($false))
 }
 
 function Stop-App { Get-Process IslandBar -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue; Start-Sleep -Milliseconds 800 }

@@ -51,7 +51,7 @@ namespace IslandBar
             CheckBatteryNotify();
             BuildBatteryBar();
             UpdateChatFab();
-            RaiseDataChanged();
+            RaiseDataChanged("battery");
         }
 
         private string _fabDbg = "";

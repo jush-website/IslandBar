@@ -91,7 +91,7 @@ namespace IslandBar
             {
                 if (_share != s) return;
                 _ignoreClipUntil = DateTime.UtcNow + TimeSpan.FromSeconds(1);   // 不要記進剪貼簿歷史兩次
-                try { Clipboard.SetText(text); } catch { }
+                _ = ClipboardWriter.SetTextAsync(text);
                 EnsureShareCard().AddReceivedText(text);
                 if (!_fullscreenHidden && !_userHidden)
                     ShowHud(GPhone, null, null, "手機傳來文字，已複製：" + PhoneShare.OneLine(text, 30), TimeSpan.FromSeconds(4));

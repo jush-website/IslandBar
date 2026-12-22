@@ -377,33 +377,23 @@ namespace IslandBar
 
         public static AppSettings Load()
         {
-            try
-            {
-                if (File.Exists(FilePath))
-                {
-                    var s = JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(FilePath), JsonOptions);
-                    if (s != null)
-                    {
-                        s.Save(); // 補上新版本新增的欄位
-                        return s;
-                    }
-                }
-            }
-            catch { }
-
-            var settings = new AppSettings();
-            settings.Save();
-            return settings;
+            SafeFile.FlushAll();   // 還沒寫完的先寫完，才不會讀到舊的
+            var s = SafeFile.Read(FilePath, text => JsonSerializer.Deserialize<AppSettings>(text, JsonOptions), out bool recovered, out string note);
+            if (note != null) Log.Write("Settings: " + note);
+            LoadProblem = note == null ? null : recovered ? "設定檔壞掉了，已經用上一次的備份復原" : "設定檔壞掉了，只能用預設值重新開始（壞掉的檔案留在設定資料夾的 settings.json.broken）";
+            s ??= new AppSettings();
+            s.Save(); // 補上新版本新增的欄位
+            return s;
         }
+
+        /// <summary>這次讀設定時發生的問題（白話，開起來後用通知告訴使用者）；沒事就是 null</summary>
+        public static string LoadProblem { get; set; }
 
         public void Save()
         {
-            try
-            {
-                Directory.CreateDirectory(Dir);
-                File.WriteAllText(FilePath, JsonSerializer.Serialize(this, JsonOptions));
-            }
-            catch { }
+            // 內容馬上定下來，寫檔在背景（不拖住畫面）；見 SafeFile
+            try { SafeFile.WriteLater(FilePath, JsonSerializer.Serialize(this, JsonOptions)); }
+            catch (Exception ex) { Log.Error("Settings.Save", ex); }
         }
     }
 

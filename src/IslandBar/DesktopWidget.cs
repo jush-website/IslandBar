@@ -30,7 +30,7 @@ namespace IslandBar
         private const double BaseWidth = 300;
         public const double MinScale = 0.6, MaxScale = 2.0;
         private readonly StackPanel _stack = new StackPanel();
-        private readonly DispatcherTimer _clockTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+        private readonly DispatcherTimer _clockTimer = new DispatcherTimer();   // 對準每一分鐘的開頭，一分鐘只醒來一次
         private TextBlock _time, _date;
         private string _tickMinute = "";
 
@@ -157,6 +157,7 @@ namespace IslandBar
             {
                 string m = DateTime.Now.ToString("yyyyMMddHHmm");
                 if (m != _tickMinute) { _tickMinute = m; Rebuild(); } // 每分鐘：時鐘、「幾分鐘後」一起更新
+                else ArmClock();
             };
             _main.DataChanged += OnDataChanged;
             UiTheme.Changed += OnThemeChanged;
@@ -171,7 +172,24 @@ namespace IslandBar
             Rebuild();
         }
 
-        private void OnDataChanged() => Dispatcher.BeginInvoke(new Action(Rebuild));
+        private bool _rebuildQueued;
+
+        /// <summary>有新資料：只有這個小工具用得到的才重畫（以前 PAIR 每 10 秒更新一次，沒放 PAIR 的小工具也整個重做）</summary>
+        private void OnDataChanged(string what)
+        {
+            bool mine = what switch
+            {
+                "pair" => Has("pair"),
+                "quota" => Has("quota"),
+                "weather" => Has("weather"),
+                "calendar" => Has("events") || Has("month"),
+                "boost" => Has("boost"),
+                _ => false
+            };
+            if (!mine || _rebuildQueued) return;
+            _rebuildQueued = true;
+            Dispatcher.BeginInvoke(new Action(() => { _rebuildQueued = false; Rebuild(); }), DispatcherPriority.Background);
+        }
 
         private bool Has(string id) => _cfg.Sections.Contains(id);
 
@@ -279,6 +297,7 @@ namespace IslandBar
 
         public void Rebuild()
         {
+            using var perf = Perf.Track("桌面小工具");
             _stack.Children.Clear();
             bool first = true;
             void Gap() { if (!first) _stack.Children.Add(new Border { Height = 1, Background = Track, Margin = new Thickness(0, 12, 0, 12) }); first = false; }
@@ -309,8 +328,16 @@ namespace IslandBar
                 _stack.Children.Add(new TextBlock { Text = "右鍵 →「小工具設定」選擇要顯示的內容", Foreground = Secondary, FontSize = 13, TextWrapping = TextWrapping.Wrap });
 
             UpdateClock();
-            _clockTimer.Start();
+            ArmClock();
             if (_perfRows.Count > 0 || _boostRam != null) { UpdatePerf(); _perfTimer.Start(); } else _perfTimer.Stop();
+        }
+
+        private void ArmClock()
+        {
+            var now = DateTime.Now;
+            _clockTimer.Stop();
+            _clockTimer.Interval = TimeSpan.FromMilliseconds(Math.Clamp(60_000 - now.Second * 1000 - now.Millisecond + 40, 100, 60_040));
+            _clockTimer.Start();
         }
 
         /// <summary>

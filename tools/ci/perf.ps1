@@ -17,11 +17,11 @@ foreach ($c in $cases) {
             Start-Sleep -Milliseconds 1500
         }
         Out ("[{0}] 啟動 ms（視窗/工作列條）：{1}" -f $t[0], ($times -join '  '))
-        Start-Sleep -Seconds 60    # 等一開始的偵測、下載資料都做完
+        Start-Sleep -Seconds 50    # 等一開始的偵測、下載資料都做完
         $h = Get-MainHwnd $a.P.Id
         Out ("[{0}] {1}" -f $t[0], (Get-Mem $a.P))
-        Out ("[{0}] 閒置 75 秒：{1}" -f $t[0], (Measure-Idle $a.P 75))
-        Out ("[{0}] 畫面停頓：{1}" -f $t[0], [W]::Hitches($h, 30))
+        Out ("[{0}] 閒置 60 秒：{1}" -f $t[0], (Measure-Idle $a.P 60))
+        Out ("[{0}] 畫面停頓：{1}" -f $t[0], [W]::Hitches($h, 20))
         Out ("[{0}] 之後 {1}" -f $t[0], (Get-Mem $a.P))
     }
 }

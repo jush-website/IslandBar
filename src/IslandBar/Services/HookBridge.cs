@@ -28,6 +28,10 @@ namespace IslandBar.Services
     {
         private static string PipeName => "IslandBar_Hook_" + Environment.UserName;
 
+        /// <summary>狀態列指令存下額度的地方（動態島從這裡讀）。放在這個類別，狀態列執行時才不用載入額度查詢那一整套</summary>
+        public static string StatusLineFile { get; } =
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "IslandBar", "claude-statusline.json");
+
         // ---------------- 短命的 --hook 程式 ----------------
 
         public static void RunClient(string[] args)
@@ -83,7 +87,7 @@ namespace IslandBar.Services
                 {
                     var o = new JsonObject { ["updatedAt"] = DateTimeOffset.Now.ToString("o") };
                     foreach (var p in rl.EnumerateObject()) o[p.Name] = JsonNode.Parse(p.Value.GetRawText());
-                    string file = QuotaService.StatusLineFile;
+                    string file = StatusLineFile;
                     Directory.CreateDirectory(Path.GetDirectoryName(file));
                     string tmp = file + "." + Environment.ProcessId + ".tmp";
                     File.WriteAllText(tmp, o.ToJsonString());
@@ -109,7 +113,7 @@ namespace IslandBar.Services
         }
 
         /// <summary>接手前的狀態列設定（整段 statusLine），解除時還原</summary>
-        private static string ChainFile => Path.Combine(Path.GetDirectoryName(QuotaService.StatusLineFile) ?? "", "statusline-chain.json");
+        private static string ChainFile => Path.Combine(Path.GetDirectoryName(StatusLineFile) ?? "", "statusline-chain.json");
 
         private static byte[] RunChained(string json)
         {
@@ -294,12 +298,18 @@ namespace IslandBar.Services
                 {
                     try
                     {
+                        // 只接受目前這個使用者送來的（同一台電腦的其他帳號連不進來）
                         using var server = new NamedPipeServerStream(PipeName, PipeDirection.In, 4,
-                            PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
+                            PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
                         await server.WaitForConnectionAsync(token);
                         using var reader = new StreamReader(server, Encoding.UTF8);
-                        string line = await reader.ReadLineAsync();
-                        if (!string.IsNullOrWhiteSpace(line))
+                        // 連上卻一直不送東西的，5 秒就放掉，不要擋住後面的
+                        using var limit = CancellationTokenSource.CreateLinkedTokenSource(token);
+                        limit.CancelAfter(5000);
+                        string line;
+                        try { line = await reader.ReadLineAsync(limit.Token); }
+                        catch (OperationCanceledException) when (!token.IsCancellationRequested) { continue; }
+                        if (!string.IsNullOrWhiteSpace(line) && line.Length < 100_000)
                         {
                             var ev = JsonSerializer.Deserialize<AgentEvent>(line);
                             if (ev != null) onEvent(ev);

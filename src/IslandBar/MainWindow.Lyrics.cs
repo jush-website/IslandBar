@@ -17,7 +17,7 @@ namespace IslandBar
         private string _lyricsKey;
         private CancellationTokenSource _lyricsCts;
         private int _lyricIndex = -2;
-        private readonly DispatcherTimer _lyricTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(200) };
+        private readonly DispatcherTimer _lyricTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(200) };   // 每次都對準下一句開始的時間（見 LyricTick）
         private const double CompactTitleWidth = 140, CompactLyricWidth = 220;
 
         private bool LyricsActive => _lyrics != null && _settings.ShowLyrics && _currentMedia != null;
@@ -94,13 +94,17 @@ namespace IslandBar
             if (!LyricsActive) { _lyricTimer.Stop(); return; }
             var pos = _currentMedia.LivePosition + TimeSpan.FromMilliseconds(250);   // 稍微提早一點，看起來比較跟得上
             int i = LyricsService.IndexAt(_lyrics, pos);
+            // 睡到下一句開始（最多 1 秒看一次，跳著播、播放速度不同也跟得上）；以前是每秒固定醒來 5 次
+            double wait = i + 1 < _lyrics.Count ? (_lyrics[i + 1].Time - pos).TotalMilliseconds + 8 : 1000;
+            _lyricTimer.Interval = TimeSpan.FromMilliseconds(Math.Clamp(wait, 40, 1000));
             if (i == _lyricIndex) return;
             _lyricIndex = i;
             string line = i < 0 ? null : (string.IsNullOrWhiteSpace(_lyrics[i].Text) ? "♪" : _lyrics[i].Text);
             CompactTitle.Text = line ?? TitleText(_currentMedia);
             MediaLyric.Text = line ?? "";
             MediaLyric.Visibility = line != null ? Visibility.Visible : Visibility.Collapsed;
-            if (line != null && _mode == IslandMode.Compact)
+            if (_settings.TaskbarMediaLyric) _strip?.RefreshNow();   // 工作列那一條也馬上換到這一句
+            if (line != null && _mode == IslandMode.Compact && IslandShown)
             {
                 CompactTitle.BeginAnimation(OpacityProperty, new DoubleAnimation(0.2, 1, TimeSpan.FromMilliseconds(180)));
             }

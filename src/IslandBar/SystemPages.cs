@@ -155,6 +155,7 @@ namespace IslandBar
             Build();
             _tick.Tick += (s, e) =>
             {
+                if (!IsVisible || Window.GetWindow(this)?.WindowState == WindowState.Minimized) return;   // 縮小時不用更新
                 if (_clock != null) _clock.Text = DateTime.Now.ToString("HH:mm");
                 if (_focusText != null) _focusText.Text = _w?.FocusStatus ?? "25 分鐘專注、5 分鐘休息";
                 if ((DateTime.Now - _built).TotalSeconds >= 30) Build();

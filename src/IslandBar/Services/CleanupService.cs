@@ -179,6 +179,8 @@ namespace IslandBar.Services
                     try
                     {
                         if (sub.Attributes.HasFlag(FileAttributes.ReparsePoint)) continue;
+                        // 單一檔案的 .NET 程式把元件解壓在 %TEMP%\.net：執行中的程式可能還沒載入某些元件，刪了之後要用時就會壞掉
+                        if (keepRoot && sub.Name.Equals(".net", StringComparison.OrdinalIgnoreCase)) continue;
                         var (f2, b2) = CleanFolder(sub.FullName, minAge, skip, keepRoot: false);
                         files += f2;
                         bytes += b2;

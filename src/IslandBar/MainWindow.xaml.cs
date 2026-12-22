@@ -53,7 +53,7 @@ namespace IslandBar
         private IslandMode _mode = IslandMode.Compact;
         private MediaInfo _currentMedia;
         private bool _userHidden;
-        private bool _fullscreenHidden;
+        private volatile bool _fullscreenHidden;
         private bool _updatingVolumeUi;
         private bool _eqRunning;
         private bool _hudIsMessage;
@@ -61,7 +61,6 @@ namespace IslandBar
         private readonly DispatcherTimer _uiTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
         private readonly DispatcherTimer _statsTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
         private readonly DispatcherTimer _weatherTimer = new DispatcherTimer { Interval = TimeSpan.FromMinutes(20) };
-        private readonly DispatcherTimer _watchTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
         private readonly DispatcherTimer _expandDelay = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(140) };
         private readonly DispatcherTimer _collapseDelay = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(450) };
         private readonly DispatcherTimer _hudTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(1600) };
@@ -95,7 +94,6 @@ namespace IslandBar
             _uiTimer.Tick += (s, e) => UiTick();
             _statsTimer.Tick += (s, e) => StatsTick();
             _weatherTimer.Tick += async (s, e) => await RefreshWeatherAsync();
-            _watchTimer.Tick += (s, e) => WatchTick();
             _expandDelay.Tick += (s, e) => { _expandDelay.Stop(); SetMode(IslandMode.Expanded); };
             _collapseDelay.Tick += (s, e) => { _collapseDelay.Stop(); if (_reminderDialogOpen) return; if (_mode == IslandMode.Expanded || (_mode == IslandMode.Wheel && _wheelClickMode)) SetMode(IslandMode.Compact); };
             _hudTimer.Tick += (s, e) => { _hudTimer.Stop(); if (_mode == IslandMode.Hud) SetMode(IslandMode.Compact); };
@@ -205,7 +203,7 @@ namespace IslandBar
 
             _uiTimer.Start();
             _statsTimer.Start();
-            _watchTimer.Start();
+            StartWatch();
             _weatherTimer.Start();
 
             // 音量
@@ -221,6 +219,7 @@ namespace IslandBar
             // AI 額度 + GPU
             _quota.Updated += snap => Dispatcher.BeginInvoke(new Action(() => OnQuotaUpdated(snap)));
             _quota.Start();
+            _gpu.Watching = () => _gpuShown;
             _gpu.Start();
 
             StartExtras();
@@ -268,7 +267,7 @@ namespace IslandBar
         {
             _uiTimer.Stop();
             _statsTimer.Stop();
-            _watchTimer.Stop();
+            StopWatch();
             _weatherTimer.Stop();
             _audio.Dispose();
             _quota.Stop();
@@ -532,6 +531,8 @@ namespace IslandBar
             if (_mode == mode) { ApplyMode(true); return; }
             if (mode == IslandMode.Expanded) PickTabOnExpand();
             _mode = mode;
+            UpdateTaskbarIslandVisibility();   // 看不看得到、計時器節奏、重複的動畫，都跟著模式走
+            if (mode == IslandMode.Expanded) { UiTick(); RefreshItems(); }   // 收合時更新得比較慢，打開的當下先補上最新的
             ApplyMode(true);
         }
 
@@ -575,6 +576,7 @@ namespace IslandBar
         private void ApplyMode(bool animate)
         {
             if (TaskbarOnly) UpdateTaskbarIslandVisibility();
+            if (!IslandShown) animate = false;   // 看不到的時候不用播動畫（每一格都要重畫整個透明視窗）
             ApplyCompactThickness();
             var size = TargetSize();
             double radius = _mode == IslandMode.Expanded ? 26 : (_mode == IslandMode.Hud || _mode == IslandMode.Voice ? 20 : CompactThickness / 2 + 1);
@@ -986,30 +988,35 @@ namespace IslandBar
 
         private void UiTick()
         {
+            using var perf = Perf.Track("時鐘");
             var now = DateTime.Now;
-            string clock = _settings.Use24Hour ? now.ToString("HH:mm") : now.ToString("h:mm tt", ZhTw);
-            CompactClock.Text = clock;
-            SideClockH.Text = _settings.Use24Hour ? now.ToString("HH") : now.ToString("%h");
-            SideClockM.Text = now.ToString("mm");
-            HeaderTime.Text = clock;
-            HeaderDate.Text = now.ToString("M月d日 dddd", ZhTw);
-            UpdateHeaderEvent();
-
             // 日期變了就重畫日曆
             if (_lastDay != now.Date)
             {
                 _lastDay = now.Date;
                 BuildCalendar();
             }
+            TimerTick();   // 倒數時間到要提醒：看不到動態島時也要跑
+            if (!IslandShown) return;
 
-            if (_currentMedia != null && _mode == IslandMode.Expanded) UpdateMediaProgress();
-
-            TimerTick();
-            if (_mode == IslandMode.Expanded) HomeTick();
+            string clock = _settings.Use24Hour ? now.ToString("HH:mm") : now.ToString("h:mm tt", ZhTw);
+            if (HeaderTime.Text != clock || CompactClock.Text != clock)
+            {
+                CompactClock.Text = clock;
+                SideClockH.Text = _settings.Use24Hour ? now.ToString("HH") : now.ToString("%h");
+                SideClockM.Text = now.ToString("mm");
+                HeaderTime.Text = clock;
+            }
+            if (_mode != IslandMode.Expanded) return;
+            UpdateHeaderEvent();
+            if (_currentMedia != null) UpdateMediaProgress();
+            HomeTick();
         }
         private DateTime _lastDay = DateTime.MinValue;
 
         private bool _statsSampling;
+        private int _itemsTick;
+        private volatile bool _gpuShown;   // 現在有地方在顯示顯示卡資訊：取樣快一點
 
         private async void StatsTick()
         {
@@ -1021,6 +1028,7 @@ namespace IslandBar
                 {
                     await System.Threading.Tasks.Task.Run(() =>
                     {
+                        using var perf = Perf.Track("取樣（背景）", ui: false);
                         _stats.Update();
                         // 耗電：每秒累計（不管有沒有打開「耗電」畫面，月用量才算得準）
                         try { _energy.Sample(_stats.CpuPercent, _gpu.Usage, _gpu.PowerW, _gpu.VramShared, _stats.HasBattery, _stats.IsCharging); }
@@ -1030,12 +1038,17 @@ namespace IslandBar
                 catch (Exception ex) { Log.Error("Stats.Update", ex); }
                 finally { _statsSampling = false; }
             }
-            if (_mode == IslandMode.Expanded && TabStats.IsChecked == true)
+            using (Perf.Track("每秒更新"))
             {
-                if (IsEnergyViewShown) UpdateEnergyUi(false); else UpdateStatsUi();
+                _gpuShown = _mode == IslandMode.Expanded || _settings.WidgetEnabled && _settings.Widgets?.Any(w => w.Sections?.Contains("perf") == true) == true;
+                if (_mode == IslandMode.Expanded && TabStats.IsChecked == true)
+                {
+                    if (IsEnergyViewShown) UpdateEnergyUi(false); else UpdateStatsUi();
+                }
+                // 系統資源點點：看得到才每秒更新；看不到動態島時（工作列模式）5 秒整理一次資料就夠
+                if (IslandShown || _itemsTick++ % 5 == 0) RefreshItems();
+                ExtrasTick();
             }
-            RefreshItems(); // 系統資源點點每秒更新
-            ExtrasTick();
         }
 
         private void UpdateStatsUi()
@@ -1151,243 +1164,6 @@ namespace IslandBar
             _forecast = f;
             UpdateChatFabMood();
             ApplyForecast(f);
-        }
-
-        // ================================================================
-        //  全螢幕偵測 / 保持最上層
-        // ================================================================
-
-        private void WatchTick()
-        {
-            TrackForeground();   // 剪貼簿「點一下貼上」要知道貼到哪個程式
-            bool fs;
-            if (_forceFullscreen) fs = true;
-            else if (!_settings.HideOnFullscreen) fs = false;
-            else
-            {
-                var r = CheckFullscreen(out string why);
-                // 開始功能表、Alt+Tab、通知中心這類系統畫面：維持原狀（不要因為按一下 Win 鍵就閃一下）
-                if (r == null) fs = _fullscreenHidden;
-                // 要藏起來馬上藏；要再出現等連續兩次（約 2 秒）都不是全螢幕，跳出一下通知、輸入法不會讓它閃出來
-                else if (r == true) { fs = true; _notFullscreenTicks = 0; }
-                else fs = _fullscreenHidden && ++_notFullscreenTicks < 2;
-                if (fs != _fullscreenHidden) Log.Write(fs ? "Fullscreen: 隱藏（" + why + "）" : "Fullscreen: 顯示（" + why + "）");
-            }
-            if (fs != _fullscreenHidden)
-            {
-                _fullscreenHidden = fs;
-                UpdateVisibility();
-            }
-
-            if (!_fullscreenHidden && !_userHidden && _hwnd != IntPtr.Zero)
-            {
-                NativeMethods.SetWindowPos(_hwnd, NativeMethods.HWND_TOPMOST, 0, 0, 0, 0,
-                    NativeMethods.SWP_NOMOVE | NativeMethods.SWP_NOSIZE | NativeMethods.SWP_NOACTIVATE);
-            }
-        }
-
-        /// <summary>動態島現在看不到（隱藏、全螢幕、收進邊緣）：一直重複的動畫先停掉</summary>
-        private bool AnimationsPaused => _userHidden || _fullscreenHidden || _hiddenToEdge;
-        private bool _lastPaused;
-
-        /// <summary>看得到／看不到切換時，重新套用等化器與額度點點的動畫</summary>
-        private void RefreshLoopAnimations()
-        {
-            bool paused = AnimationsPaused;
-            if (paused == _lastPaused) return;
-            _lastPaused = paused;
-            SetEqualizer(_eqWanted);
-            UpdateDots();
-        }
-
-        private void UpdateVisibility()
-        {
-            RefreshLoopAnimations();
-            UpdateTaskbarIslandVisibility();   // 隱藏、全螢幕、工作列模式收合時藏起來（裡面也會更新旁邊的笑臉）   // 全螢幕、隱藏動態島時，旁邊的笑臉按鈕也一起收起來（對話小窗也會先藏起來）
-        }
-
-        private int _notFullscreenTicks;
-        private IntPtr _fsLoggedHwnd;
-
-        /// <summary>系統自己的畫面（開始功能表、搜尋、Alt+Tab、工作檢視、通知中心、鎖定畫面…）：有些會蓋滿整個螢幕，但不是全螢幕程式</summary>
-        private static readonly HashSet<string> ShellOverlayClasses = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
-        {
-            "Windows.UI.Core.CoreWindow", "XamlExplorerHostIslandWindow", "MultitaskingViewFrame", "TaskSwitcherWnd", "ForegroundStaging",
-            "LockScreenBackstopFrame", "Shell_LightDismissOverlay", "NotifyIconOverflowWindow", "TopLevelWindowForOverflowXamlIsland",
-            "Shell_InputSwitchTopLevelWindow", "SnipOverlayRootWindow", "Microsoft.UI.Content.PopupWindowSiteBridge", "#32768", "tooltips_class32",
-            "Shell_SystemDialog"
-        };
-
-        /// <summary>
-        /// 前景的程式是不是在「動態島所在的那個螢幕」上全螢幕：每個螢幕分開判斷，
-        /// 副螢幕上的動態島不會因為主螢幕在玩遊戲、看全螢幕影片就跟著藏起來（反過來也一樣）。
-        /// 傳回 null＝看不出來（系統畫面、讀不到），維持原狀。
-        /// 只看視窗有沒有蓋滿整個螢幕（不再用 Windows 的「全螢幕狀態」：別的螢幕在玩遊戲時它也會說是）。
-        /// </summary>
-        private bool? CheckFullscreen(out string why)
-        {
-            // 全部用實體像素來比（IslandBar 是「系統 DPI」程式：螢幕縮放不一樣、或遠端桌面換了解析度時，
-            // 視窗位置會被 Windows 換算過，跟螢幕範圍、DWM 外框對不起來）
-            IntPtr oldCtx = IntPtr.Zero;
-            try { oldCtx = NativeMethods.SetThreadDpiAwarenessContext((IntPtr)(-4) /* PER_MONITOR_AWARE_V2 */); } catch { }
-            try { return CheckFullscreenCore(out why); }
-            finally { if (oldCtx != IntPtr.Zero) try { NativeMethods.SetThreadDpiAwarenessContext(oldCtx); } catch { } }
-        }
-
-        private bool? CheckFullscreenCore(out string why)
-        {
-            why = "";
-            try
-            {
-                IntPtr fg = NativeMethods.GetForegroundWindow();
-                if (fg == IntPtr.Zero) { why = "沒有前景視窗"; return null; }
-                if (fg == _hwnd) return UnderneathCheck("動態島在前景", out why);
-
-                string cls = NativeMethods.GetClassName(fg) ?? "";
-                why = cls;
-                if (cls == "Progman" || cls == "WorkerW" || cls == "Shell_TrayWnd" || cls == "Shell_SecondaryTrayWnd") return false;
-                // 系統畫面（開始功能表、Alt+Tab、系統對話框…）、IslandBar 自己的視窗：
-                // 看底下（動態島那個螢幕最上面的程式）是不是全螢幕，狀態不會因為按一下 Win 鍵就跳
-                if (ShellOverlayClasses.Contains(cls)) return UnderneathCheck(cls, out why);
-                NativeMethods.GetWindowThreadProcessId(fg, out uint pid);
-                if (pid == (uint)Environment.ProcessId) return UnderneathCheck("IslandBar 的視窗", out why);
-                string proc = FsProcessName(pid);
-                why = cls + " / " + proc;
-                // Windows 截圖的時候會蓋滿整個螢幕，但不是全螢幕程式：看底下的程式
-                if (IsSnipTool(proc)) return UnderneathCheck(why, out why);
-
-                // 先看前景視窗在哪個螢幕：不是動態島的螢幕就不用藏
-                IntPtr mon = NativeMethods.MonitorFromWindow(fg, NativeMethods.MONITOR_DEFAULTTONEAREST);
-                if (mon != IslandMonitorHandle())
-                {
-                    // 前景在別的螢幕（例如全螢幕看影片時去點另一個螢幕）：
-                    // 不能就當作「不是全螢幕」，要看動態島那個螢幕最上面的視窗是不是還蓋滿整個螢幕
-                    var top = TopAppWindowOn(IslandMonitorHandle(), out string topWhy);
-                    if (top == IntPtr.Zero) { why += "（在別的螢幕；這個螢幕沒有視窗）"; return false; }
-                    bool c = CoversMonitor(top, IslandMonitorHandle(), out string cw);
-                    why += $"（在別的螢幕；這個螢幕最上面是 {topWhy}{cw}）";
-                    return c;
-                }
-
-                // 簡報模式（Windows 的「展示模式」）
-                if (NativeMethods.SHQueryUserNotificationState(out int quns) == 0 && quns == 4) { why += "（簡報模式）"; return true; }
-
-                if (NativeMethods.IsIconic(fg) || !NativeMethods.IsWindowVisible(fg)) return false;
-
-                // 看「看得到的」視窗範圍（DWM 的外框，不含 Windows 10/11 視窗四周看不見的 8 像素拉動邊框）：
-                // 最大化的一般視窗＝工作區（工作列自動隱藏時也會留 1~2 像素），不會蓋滿；
-                // 瀏覽器全螢幕影片、遊戲（就算底下還是「最大化」狀態）會剛好蓋滿整個螢幕
-                if (!NativeMethods.GetWindowRect(fg, out var wr)) return null;
-                if (NativeMethods.DwmGetWindowAttribute(fg, 9 /* DWMWA_EXTENDED_FRAME_BOUNDS */, out NativeMethods.RECT vis, System.Runtime.InteropServices.Marshal.SizeOf<NativeMethods.RECT>()) == 0
-                    && vis.Right > vis.Left && vis.Bottom > vis.Top)
-                    wr = vis;
-                var mi = new NativeMethods.MONITORINFO { cbSize = System.Runtime.InteropServices.Marshal.SizeOf<NativeMethods.MONITORINFO>() };
-                if (!NativeMethods.GetMonitorInfo(mon, ref mi)) return null;
-
-                bool covers = wr.Left <= mi.rcMonitor.Left && wr.Top <= mi.rcMonitor.Top &&
-                              wr.Right >= mi.rcMonitor.Right && wr.Bottom >= mi.rcMonitor.Bottom;
-                why += $"（{wr.Right - wr.Left}×{wr.Bottom - wr.Top}，螢幕 {mi.rcMonitor.Right - mi.rcMonitor.Left}×{mi.rcMonitor.Bottom - mi.rcMonitor.Top}{(NativeMethods.IsZoomed(fg) ? "，最大化" : "")}）";
-                // 大小幾乎蓋滿卻差一點點的：寫進紀錄，之後好查（每個視窗只寫一次）
-                if (!covers && fg != _fsLoggedHwnd && (wr.Right - wr.Left) >= (mi.rcMonitor.Right - mi.rcMonitor.Left) * 0.95 && (wr.Bottom - wr.Top) >= (mi.rcMonitor.Bottom - mi.rcMonitor.Top) * 0.9)
-                {
-                    _fsLoggedHwnd = fg;
-                    Log.Write("Fullscreen: 不算全螢幕 " + why + $" 視窗 {wr.Left},{wr.Top}-{wr.Right},{wr.Bottom} 螢幕 {mi.rcMonitor.Left},{mi.rcMonitor.Top}-{mi.rcMonitor.Right},{mi.rcMonitor.Bottom}");
-                }
-                return covers;
-            }
-            catch (Exception ex)
-            {
-                why = ex.Message;
-                return null;
-            }
-        }
-
-        /// <summary>前景是系統畫面或自己的視窗時：看動態島那個螢幕最上面的程式視窗；找不到就維持原狀（null）</summary>
-        private static bool IsSnipTool(string proc) =>
-            proc != null && (proc.Equals("SnippingTool", StringComparison.OrdinalIgnoreCase) || proc.Equals("ScreenClippingHost", StringComparison.OrdinalIgnoreCase));
-
-        private bool? UnderneathCheck(string fgDesc, out string why)
-        {
-            var mon = IslandMonitorHandle();
-            var top = TopAppWindowOn(mon, out string topWhy);
-            if (top == IntPtr.Zero) { why = fgDesc + "（底下沒有程式視窗）"; return null; }
-            bool c = CoversMonitor(top, mon, out string cw);
-            why = $"{fgDesc}（底下是 {topWhy}{cw}）";
-            return c;
-        }
-
-        [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern IntPtr GetTopWindow(IntPtr hWnd);
-        [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern IntPtr GetWindow(IntPtr hWnd, uint cmd);
-        [System.Runtime.InteropServices.DllImport("dwmapi.dll")] private static extern int DwmGetWindowAttribute(IntPtr hwnd, int attr, out int value, int size);
-
-        /// <summary>
-        /// 照疊放順序（最上面的先）找出某個螢幕上「最上面的一般程式視窗」：
-        /// 跳過看不到的、被隱藏（cloaked）的、縮小的、小工具視窗、系統畫面、工作列、IslandBar 自己的視窗。
-        /// </summary>
-        private IntPtr TopAppWindowOn(IntPtr mon, out string desc)
-        {
-            desc = "";
-            int guard = 0;
-            for (IntPtr h = GetTopWindow(IntPtr.Zero); h != IntPtr.Zero && guard++ < 600; h = GetWindow(h, 2 /* GW_HWNDNEXT */))
-            {
-                if (!NativeMethods.IsWindowVisible(h) || NativeMethods.IsIconic(h)) continue;
-                if (DwmGetWindowAttribute(h, 14 /* DWMWA_CLOAKED */, out int cloaked, 4) == 0 && cloaked != 0) continue;
-                long ex = NativeMethods.GetWindowLong(h, NativeMethods.GWL_EXSTYLE);
-                if ((ex & NativeMethods.WS_EX_TOOLWINDOW) != 0) continue;
-                NativeMethods.GetWindowThreadProcessId(h, out uint pid);
-                if (pid == (uint)Environment.ProcessId) continue;
-                string cls = NativeMethods.GetClassName(h) ?? "";
-                if (cls is "Progman" or "WorkerW" or "Shell_TrayWnd" or "Shell_SecondaryTrayWnd" || ShellOverlayClasses.Contains(cls)) continue;
-                if (!NativeMethods.GetWindowRect(h, out var r) || r.Right - r.Left < 50 || r.Bottom - r.Top < 50) continue;
-                if (NativeMethods.MonitorFromWindow(h, NativeMethods.MONITOR_DEFAULTTONEAREST) != mon) continue;
-                string proc = FsProcessName(pid);
-                if (IsSnipTool(proc)) continue;
-                desc = cls + " / " + proc;
-                return h;
-            }
-            return IntPtr.Zero;
-        }
-
-        /// <summary>視窗看得到的範圍有沒有蓋滿整個螢幕</summary>
-        private static bool CoversMonitor(IntPtr h, IntPtr mon, out string desc)
-        {
-            desc = "";
-            if (!NativeMethods.GetWindowRect(h, out var wr)) return false;
-            if (NativeMethods.DwmGetWindowAttribute(h, 9, out NativeMethods.RECT vis, System.Runtime.InteropServices.Marshal.SizeOf<NativeMethods.RECT>()) == 0
-                && vis.Right > vis.Left && vis.Bottom > vis.Top)
-                wr = vis;
-            var mi = new NativeMethods.MONITORINFO { cbSize = System.Runtime.InteropServices.Marshal.SizeOf<NativeMethods.MONITORINFO>() };
-            if (!NativeMethods.GetMonitorInfo(mon, ref mi)) return false;
-            desc = $"，{wr.Right - wr.Left}×{wr.Bottom - wr.Top}";
-            return wr.Left <= mi.rcMonitor.Left && wr.Top <= mi.rcMonitor.Top && wr.Right >= mi.rcMonitor.Right && wr.Bottom >= mi.rcMonitor.Bottom;
-        }
-
-        private static readonly Dictionary<uint, string> _fsProcNames = new Dictionary<uint, string>();
-        private static string FsProcessName(uint pid)
-        {
-            if (_fsProcNames.TryGetValue(pid, out var n)) return n;
-            try { using var p = System.Diagnostics.Process.GetProcessById((int)pid); n = p.ProcessName; } catch { n = "?"; }
-            if (_fsProcNames.Count > 200) _fsProcNames.Clear();
-            _fsProcNames[pid] = n;
-            return n;
-        }
-
-        public bool DebugFullscreenHidden => _fullscreenHidden;
-        /// <summary>測試用</summary>
-        public string DebugFullscreenCheck() { var r = CheckFullscreen(out string why); return (r?.ToString() ?? "null") + " " + why; }
-
-        private IntPtr _islandMon;
-        private DateTime _islandMonAt;
-
-        /// <summary>動態島現在在哪個螢幕（用視窗本身判斷，跟 DPI 無關；幾秒重算一次，拖到別的螢幕也跟得上）</summary>
-        private IntPtr IslandMonitorHandle()
-        {
-            if (_islandMon != IntPtr.Zero && (DateTime.UtcNow - _islandMonAt).TotalSeconds < 2) return _islandMon;
-            IntPtr h = _hwnd != IntPtr.Zero ? NativeMethods.MonitorFromWindow(_hwnd, NativeMethods.MONITOR_DEFAULTTONEAREST) : IntPtr.Zero;
-            if (h == IntPtr.Zero) h = Services.Monitors.Find(_settings.IslandMonitor)?.Handle ?? IntPtr.Zero;
-            _islandMon = h;
-            _islandMonAt = DateTime.UtcNow;
-            return h;
         }
 
         // ================================================================
@@ -1626,7 +1402,7 @@ namespace IslandBar
             _stripSignature = "#"; // 登入狀態可能變了，額度列重建
             RefreshItems();
             CheckAttention();
-            RaiseDataChanged();
+            RaiseDataChanged("quota");
         }
 
         /// <summary>重新計算項目；項目清單變了才重建點點，否則只更新顏色（每秒呼叫）</summary>
@@ -1648,8 +1424,24 @@ namespace IslandBar
             }
             else UpdateDots();
 
-            if (_mode == IslandMode.Expanded && IsQuotaViewShown) BuildQuotaList();
+            if (_mode == IslandMode.Expanded && IsQuotaViewShown) RefreshQuotaList();
             UpdateQuotaStrip();
+        }
+
+        private string _quotaListSig = "";
+
+        /// <summary>額度頁每秒檢查一次，內容真的變了才整個重畫（不然每秒都把整張清單丟掉重做）</summary>
+        private void RefreshQuotaList()
+        {
+            var ps = PairSnapshot;
+            string sig = string.Join("|", _allItems.Where(i => i.Group != "sys").Select(i => $"{i.Label}={i.Text}={i.ResetIn}={i.Tip}")) +
+                         "#" + string.Join("|", _quotaSnap.Providers.Select(p => $"{p.Id}{p.Stale}{p.Available}{p.Message}{p.AttentionAction}")) +
+                         "#" + _quotaSnap.UpdatedAt.Ticks + "#" + _quotaSideOn + _quotaPageShowsPair + _settings.PairMonitor + string.Join(",", _settings.HiddenItems ?? new List<string>()) +
+                         "#" + ps.Running + ps.Installed + (ps.UpdatedAt == default) + string.Join("|", ps.Nodes.Select(n => $"{n.Name}{n.Online}{n.Busy}{n.CurrentModel}{n.LastModel}{n.VramPct:0}{n.VramUsedGb:0.0}{n.LoadText(false)}")) +
+                         "#" + string.Join("|", ps.RecentJobs.Take(5).Select(j => $"{j.CompletedAt:HHmm}{j.Model}{j.NodeName}"));
+            if (sig == _quotaListSig && QuotaList.Children.Count > 0) return;
+            BuildQuotaList();
+            _quotaListSig = sig;
         }
 
         private void RebuildDots()
@@ -1885,6 +1677,7 @@ namespace IslandBar
 
         private void BuildQuotaList()
         {
+            _quotaListSig = "";   // 直接呼叫的（換主題、切換檢視）：下一次一定重新比對
             var scroller = QuotaList.Parent as ScrollViewer;
             double offset = scroller?.VerticalOffset ?? 0;
             QuotaList.Children.Clear();
@@ -1976,7 +1769,7 @@ namespace IslandBar
             }
             QuotaList.Children.Add(new TextBlock
             {
-                Text = $"額度更新於 {_quotaSnap.UpdatedAt:HH:mm:ss}（每分鐘）· 滑鼠停在列上看重置的日期時間",
+                Text = $"額度更新於 {_quotaSnap.UpdatedAt:HH:mm:ss}（Claude 約每 3 分鐘、其他每分鐘）· 滑鼠停在列上看重置的日期時間",
                 FontSize = 10, Foreground = tertiary, Margin = new Thickness(2, 8, 2, 0)
             });
         }

@@ -135,10 +135,10 @@ namespace IslandBar
             _footer = new TextBlock { Foreground = Dim, FontSize = 11, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) };
             bottom.Children.Add(_footer);
             var act = new StackPanel { Orientation = Orientation.Horizontal };
-            act.Children.Add(Chip("", "複製", () =>
+            act.Children.Add(Chip("", "複製", async () =>
             {
                 if (string.IsNullOrWhiteSpace(Summary)) return;
-                try { Clipboard.SetText(Summary); _footer.Text = "已複製"; } catch { }
+                if (await ClipboardWriter.SetTextAsync(Summary)) _footer.Text = "已複製";
             }));
             _switchChip = Chip("\uE8C1", "翻譯", () => SwitchRequested?.Invoke());
             act.Children.Add(_switchChip);

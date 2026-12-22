@@ -48,7 +48,7 @@ namespace IslandBar
             _pairWasWorking = false;
             _pairLastDone = null;
             UpdatePairCompact();
-            RaiseDataChanged();
+            RaiseDataChanged("pair");
         }
 
         // ================================================================
@@ -69,7 +69,7 @@ namespace IslandBar
             _pairWasWorking = s.LocalWorking;
 
             UpdatePairCompact();
-            RaiseDataChanged();
+            RaiseDataChanged("pair");
         }
 
         private void OnPairJobsCompleted(List<PairJob> jobs)
@@ -81,7 +81,7 @@ namespace IslandBar
             _pairLastDoneShownUntil = DateTime.Now.AddSeconds(25);
             Log.Write($"PAIR: 完成 {jobs.Count} 個工作，最新：{last.Model} @ {last.NodeName}（{last.State}）");
             UpdatePairCompact();
-            RaiseDataChanged();
+            RaiseDataChanged("pair");
         }
 
         // ================================================================

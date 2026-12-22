@@ -12,22 +12,22 @@ namespace IslandBar.Services
 {
     /// <summary>
     /// GPU 使用率（與工作管理員相同：各引擎類型加總後取最大值）＋ NVIDIA 溫度與顯存。
-    /// 在背景執行緒每 2 秒取樣一次。
+    /// 在背景執行緒取樣：畫面上看得到時每 2 秒，平常每 6 秒（耗電估算、訓練偵測用）。
     /// 省 CPU 的做法：
-    ///   ・使用率：整個「GPU Engine」類別一次讀一份快照自己算（以前每個引擎一個計數器，幾百個各自查一次，很吃 CPU）
+    ///   ・使用率、顯示記憶體：用 PDH 一次讀回所有引擎的值（見 PdhQuery）
     ///   ・NVIDIA：直接呼叫驅動程式附的 nvml.dll（以前每 4 秒開兩次 nvidia-smi 程式）；沒有才退回 nvidia-smi
     ///   ・用 GPU 的程式清單：只有 GPU 忙的時候才查
     /// </summary>
     public sealed class GpuService : IGpuInfo
     {
-        private Dictionary<string, CounterSample> _prevSamples = new Dictionary<string, CounterSample>();
-        private PerformanceCounterCategory _engineCat;
-        private bool? _hasEngine;
+        private PdhQuery _engine, _memory;
+        private bool _engineTried, _memoryTried;
+        /// <summary>現在有沒有地方正在顯示顯示卡資訊（決定多久取樣一次）</summary>
+        public Func<bool> Watching { get; set; }
         private string _smi;
         private IntPtr _nvmlDev;
         private bool _nvml;
         private CancellationTokenSource _cts;
-        private int _tick;
 
         public double? Usage { get; private set; }
         public int? Temperature { get; private set; }
@@ -59,26 +59,35 @@ namespace IslandBar.Services
             var token = _cts.Token;
             Task.Run(async () =>
             {
+                long nextInfo = 0, nextProcs = 0;
                 while (!token.IsCancellationRequested)
                 {
-                    SampleUsage();
-                    if (_tick++ % 2 == 0)
+                    bool fast = false;
+                    try { fast = Watching?.Invoke() ?? true; } catch { }
+                    using (Perf.Track("顯示卡取樣（背景）", ui: false))
                     {
-                        if (_nvml) SampleNvml();
-                        else if (_smi != null) SampleSmi();
-                        else SampleAdapterMemory();
-                        // 用 GPU 的程式（判斷是不是在訓練模型）：GPU 忙的時候才查，每 10 秒一次
-                        if (_smi != null && (Usage ?? 0) >= 30 && _tick % 10 == 1) SampleSmiProcesses();
-                        else if ((Usage ?? 0) < 30 && Processes.Count > 0) Processes = new List<(string, double)>();
+                        SampleUsage();
+                        long now = Environment.TickCount64;
+                        // 溫度、顯示記憶體：看得到時每 4 秒，平常每 12 秒
+                        if (now >= nextInfo)
+                        {
+                            nextInfo = now + (fast ? 3900 : 11_900);
+                            if (_nvml) SampleNvml();
+                            else if (_smi != null) SampleSmi();
+                            else SampleAdapterMemory();
+                        }
+                        // 用 GPU 的程式（判斷是不是在訓練模型）：GPU 忙的時候才查，每 20 秒一次
+                        if (_smi != null && (Usage ?? 0) >= 30) { if (now >= nextProcs) { nextProcs = now + 20_000; SampleSmiProcesses(); } }
+                        else if (Processes.Count > 0) Processes = new List<(string, double)>();
                     }
-                    try { await Task.Delay(2000, token); } catch { }
+                    try { await Task.Delay(fast ? 2000 : 6000, token); } catch { }
                 }
             });
         }
 
         public void Stop()
         {
-            _cts?.Cancel();
+            _cts?.Cancel();   // 計數器留給系統在程式結束時收走：取樣的執行緒可能還在用
             if (_nvml) { try { nvmlShutdown(); } catch { } _nvml = false; }
         }
 
@@ -86,31 +95,24 @@ namespace IslandBar.Services
         {
             try
             {
-                if (_hasEngine == null) _hasEngine = PerformanceCounterCategory.Exists("GPU Engine");
-                if (_hasEngine == false) { Usage = null; return; }
-                _engineCat ??= new PerformanceCounterCategory("GPU Engine");
-                // 一次讀整個類別的快照，跟上一次比較算出每個引擎的使用率
-                var data = _engineCat.ReadCategory();
-                var col = data["utilization percentage"];
-                if (col == null) { Usage = null; return; }
-                var next = new Dictionary<string, CounterSample>(col.Count);
-                var byType = new Dictionary<string, double>();
-                foreach (InstanceData inst in col.Values)
+                if (!_engineTried)
                 {
-                    string name = inst.InstanceName;
-                    var sample = inst.Sample;
-                    next[name] = sample;
-                    if (!_prevSamples.TryGetValue(name, out var prev)) continue;
-                    float v;
-                    try { v = CounterSample.Calculate(prev, sample); } catch { continue; }
-                    if (float.IsNaN(v) || v < 0) continue;
+                    _engineTried = true;
+                    _engine = PdhQuery.Open(@"\GPU Engine(*)\Utilization Percentage");
+                    if (_engine == null) Log.Write("Gpu: 這台電腦沒有顯示卡使用率的計數器");
+                    return;   // 使用率要兩次才算得出來
+                }
+                if (_engine == null) { Usage = null; return; }
+                if (!_engine.Collect()) return;
+                // 同一種引擎（3D、影片解碼…）的加起來，取最忙的那一種，跟工作管理員一樣
+                _byType.Clear();
+                if (!_engine.Read(0, (name, v) =>
+                {
                     int idx = name.IndexOf("_engtype_", StringComparison.OrdinalIgnoreCase);
                     string type = idx >= 0 ? name.Substring(idx + 9) : "other";
-                    byType[type] = (byType.TryGetValue(type, out double cur) ? cur : 0) + v;
-                }
-                bool first = _prevSamples.Count == 0;
-                _prevSamples = next;
-                if (!first) Usage = byType.Count > 0 ? Math.Min(100, byType.Values.Max()) : 0;
+                    _byType[type] = (_byType.TryGetValue(type, out double cur) ? cur : 0) + v;
+                }, skipZero: true)) return;
+                Usage = _byType.Count > 0 ? Math.Min(100, _byType.Values.Max()) : 0;
             }
             catch (Exception ex)
             {
@@ -118,6 +120,8 @@ namespace IslandBar.Services
                 Usage = null;
             }
         }
+
+        private readonly Dictionary<string, double> _byType = new Dictionary<string, double>();
 
         // ---------------- NVIDIA：nvml.dll（驅動程式附的，不用開 nvidia-smi） ----------------
 
@@ -193,16 +197,21 @@ namespace IslandBar.Services
                     }
                 }
 
-                if (!PerformanceCounterCategory.Exists("GPU Adapter Memory")) return;
-                var cat = new PerformanceCounterCategory("GPU Adapter Memory");
-                double bestDed = 0, bestShared = 0;
-                foreach (var inst in cat.GetInstanceNames())
+                if (!_memoryTried)
                 {
-                    using var ded = new PerformanceCounter("GPU Adapter Memory", "Dedicated Usage", inst, true);
-                    using var sh = new PerformanceCounter("GPU Adapter Memory", "Shared Usage", inst, true);
-                    double d = ded.RawValue, s = sh.RawValue;
-                    if (d + s > bestDed + bestShared) { bestDed = d; bestShared = s; }
+                    _memoryTried = true;
+                    _memory = PdhQuery.Open(@"\GPU Adapter Memory(*)\Dedicated Usage", @"\GPU Adapter Memory(*)\Shared Usage");
                 }
+                if (_memory == null || !_memory.Collect()) return;
+                // 每張顯示卡：專用＋共用，取用最多的那一張
+                var dedicated = new Dictionary<string, double>();
+                double bestDed = 0, bestShared = 0;
+                _memory.Read(0, (name, v) => dedicated[name] = v);
+                _memory.Read(1, (name, v) =>
+                {
+                    double d = dedicated.TryGetValue(name, out double x) ? x : 0;
+                    if (d + v > bestDed + bestShared) { bestDed = d; bestShared = v; }
+                });
                 if (bestDed > 0 && _dedicatedTotalGb > 0)
                 {
                     VramUsedGb = bestDed / 1024 / 1024 / 1024; VramTotalGb = _dedicatedTotalGb; VramShared = false;

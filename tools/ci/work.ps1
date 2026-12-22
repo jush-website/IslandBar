@@ -1,6 +1,7 @@
 $ErrorActionPreference = 'Continue'
 $ProgressPreference = 'SilentlyContinue'
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
+$env:PYTHONUTF8 = '1'
 . (Join-Path $PSScriptRoot 'lib.ps1')
 New-Item -ItemType Directory -Force results | Out-Null
 $res = (Resolve-Path results).Path
@@ -36,7 +37,7 @@ if (Test-Path tests/IslandBar.Tests/IslandBar.Tests.csproj) {
 if (-not $ok) { return }
 
 $targets = @()
-if (Test-Path $baseExe) { $targets += , @('改善前 ' + $base, $baseExe) }
+if (Test-Path $baseExe) { $targets += , @("改善前 $base", $baseExe) }
 $targets += , @('現在', $newExe)
 
 if (Want 'perf') { & (Join-Path $PSScriptRoot 'perf.ps1') $targets $res }
@@ -49,8 +50,8 @@ if (Want 'shots') {
     if (-not $p.WaitForExit(400000)) { Stop-Process $p -Force; 'timeout' | Out-File (Join-Path $res 'timeout.txt') }
 }
 if (Want 'health') {
-    Remove-Item $script:DataDir -Recurse -Force -ErrorAction SilentlyContinue
+    Remove-Item $global:DataDir -Recurse -Force -ErrorAction SilentlyContinue
     $p = Start-Process -FilePath $newExe -ArgumentList '--health-test', $res -PassThru
     if (-not $p.WaitForExit(1500000)) { Stop-Process $p -Force; 'timeout' | Out-File (Join-Path $res 'health-timeout.txt') }
 }
-Copy-Item (Join-Path $script:DataDir 'log.txt') (Join-Path $res 'last-log.txt') -ErrorAction SilentlyContinue
+Copy-Item (Join-Path $global:DataDir 'log.txt') (Join-Path $res 'last-log.txt') -ErrorAction SilentlyContinue

@@ -276,6 +276,10 @@ namespace IslandBar.Services
                 aeps.AddRange(found);
             }
 
+            // 沒有任何連線中的藍牙裝置：後面不用做了（列舉全部裝置節點要建幾百個物件，每分鐘一次很浪費）
+            static bool On(DeviceInformation d) => d.Properties.TryGetValue("System.Devices.Aep.IsConnected", out var v) && v is bool b && b;
+            if (!aeps.Any(On)) { _lastNoBattery = ""; return new List<DeviceBattery>(); }
+
             // 2. 電量通常記在裝置節點上（跟「設定 → 藍牙與裝置」看到的一樣）。同一個裝置可能有好幾個節點
             //    （耳機的免持節點在播音樂時會顯示沒連線），有連線的節點優先，有問題的節點不算。
             var batteryByName = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);

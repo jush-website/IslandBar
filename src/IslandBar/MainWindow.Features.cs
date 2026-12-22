@@ -139,6 +139,7 @@ namespace IslandBar
         {
             RegisterSummaryHotkey();
             if (!_featuresStarted) return;
+            Task.Run(CheckPrivacy);   // 指示燈開關可能剛改了
             ApplyDownloadWatcher();
             UpdateShelfTab();
             UpdateCompactStatus();
@@ -611,7 +612,7 @@ namespace IslandBar
             if (_boosting) return null;
             _boosting = true;
             BoostText.Text = "加速中…";
-            RaiseDataChanged();
+            RaiseDataChanged("boost");
             ShowHud(GBoost, null, null, "加速中…", TimeSpan.FromMinutes(2));
             try
             {
@@ -638,7 +639,7 @@ namespace IslandBar
             {
                 _boosting = false;
                 BoostText.Text = "一鍵加速";
-                RaiseDataChanged();   // 桌面小工具更新「加速中／上次加速」
+                RaiseDataChanged("boost");   // 桌面小工具更新「加速中／上次加速」
             }
         }
 

@@ -83,7 +83,7 @@ namespace IslandBar
                 _a.RemindersChanged += OnReminders;
                 _a.TurnAdded += OnTurn;
             }
-            _remTimer.Tick += (s, e) => { if (_page == "reminders" && !InSettings) RefreshReminders(); };
+            _remTimer.Tick += (s, e) => { if (_page == "reminders" && !InSettings && WindowState != WindowState.Minimized) RefreshReminders(); };
             _remTimer.Start();
             UiTheme.Changed += OnThemeChanged;
             Closed += (s, e) =>

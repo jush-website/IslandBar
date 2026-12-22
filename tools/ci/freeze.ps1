@@ -16,7 +16,7 @@ foreach ($t in $targets) {
         Stop-App
         New-Settings $c[1]
         $a = Start-App $t[1] $c[2]
-        Start-Sleep -Seconds 25
+        Start-Sleep -Seconds 22
         $h = Get-MainHwnd $a.P.Id
         $before = [W]::Ping($h, 5000)
         $line = @(); $max = 0; $noReply = 0
@@ -34,7 +34,7 @@ foreach ($t in $targets) {
         $after = [W]::Ping($h, 10000)
         Out ("[{0}] 平常 {1} ms；檔案總管停住時：{2} 次超過 3 秒沒回應，其餘最長 {3} ms；恢復後 {4} ms" -f $c[0], $before, $noReply, $max, $after)
         Out ("    " + ($line -join ' '))
-        Get-Content (Join-Path $env:APPDATA 'IslandBar\log.txt') -Encoding utf8 | Select-String 'Watchdog|UI 工作|DesktopPin|ERROR|FATAL' | Select-Object -Last 8 | ForEach-Object { Out ("    log: " + $_.Line) }
+        Get-Content (Join-Path $env:APPDATA 'IslandBar\log.txt') -Encoding utf8 | Select-String 'Watchdog|UI 工作|DesktopPin|FATAL|TaskbarStrip: x' | Select-Object -Last 8 | ForEach-Object { Out ("    log: " + $_.Line) }
     }
 }
 Stop-App
