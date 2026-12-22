@@ -160,13 +160,13 @@ namespace IslandBar
             catch (Exception ex) { Out("做不出測試 PDF：" + ex.Message); }
             try
             {
-                var comp = new Windows.Media.Editing.MediaComposition();
-                var img = await Windows.Storage.StorageFile.GetFileFromPathAsync(P("照片 1.jpg"));
-                comp.Clips.Add(await Windows.Media.Editing.MediaClip.CreateFromImageFileAsync(img, TimeSpan.FromSeconds(3)));
-                var snd = await Windows.Storage.StorageFile.GetFileFromPathAsync(P("聲音.wav"));
-                comp.BackgroundAudioTracks.Add(await Windows.Media.Editing.BackgroundAudioTrack.CreateFromFileAsync(snd));
-                var folder = await Windows.Storage.StorageFolder.GetFolderFromPathAsync(root);
-                var outF = await folder.CreateFileAsync("影片.mp4", Windows.Storage.CreationCollisionOption.ReplaceExisting);
+                var comp = new global::Windows.Media.Editing.MediaComposition();
+                var img = await global::Windows.Storage.StorageFile.GetFileFromPathAsync(P("照片 1.jpg"));
+                comp.Clips.Add(await global::Windows.Media.Editing.MediaClip.CreateFromImageFileAsync(img, TimeSpan.FromSeconds(3)));
+                var snd = await global::Windows.Storage.StorageFile.GetFileFromPathAsync(P("聲音.wav"));
+                comp.BackgroundAudioTracks.Add(await global::Windows.Media.Editing.BackgroundAudioTrack.CreateFromFileAsync(snd));
+                var folder = await global::Windows.Storage.StorageFolder.GetFolderFromPathAsync(root);
+                var outF = await folder.CreateFileAsync("影片.mp4", global::Windows.Storage.CreationCollisionOption.ReplaceExisting);
                 var why = await comp.RenderToFileAsync(outF);
                 Out("測試影片：" + why);
                 sets.Add(("影片 mp4", new List<string> { P("影片.mp4") }));
