@@ -19,10 +19,11 @@ if ((Want 'perf') -or (Want 'freeze') -or (Want 'trace') -or (Want 'desk') -or (
     Out 'info.txt' ("base $base {0:0.0} MB" -f ((Get-Item $baseExe).Length / 1MB))
 }
 
-# ---------------- 編譯現在的版本（安裝版的樣子：一般檔案，不包成單一 exe） ----------------
+# ---------------- 編譯現在的版本（跟安裝版一樣：一個不壓縮的 exe＋原生元件放旁邊） ----------------
 $newExe = Join-Path $PWD 'publish\IslandBar.exe'
 $common = @('publish', 'src/IslandBar/IslandBar.csproj', '-c', 'Release', '-r', 'win-x64', '--self-contained', 'true', '-p:DebugType=none')
-& dotnet @common '-p:PublishSingleFile=false' -o publish 2>&1 | Out-File build.log -Encoding utf8
+$setup = '-p:PublishSingleFile=true', '-p:EnableCompressionInSingleFile=false'    # 跟 build.yml 的安裝版一樣
+& dotnet @common @setup -o publish 2>&1 | Out-File build.log -Encoding utf8
 $ok = Test-Path $newExe
 $errs = Select-String -Path build.log -Pattern ': error |error NU|error MSB' | ForEach-Object { Short $_.Line } | Sort-Object -Unique | Select-Object -First 60
 $warns = Select-String -Path build.log -Pattern ': warning (CS|NU|MSB|MC)' | ForEach-Object { Short $_.Line } | Sort-Object -Unique | Select-Object -First 60
@@ -53,8 +54,8 @@ if (Want 'perf') { & (Join-Path $PSScriptRoot 'perf.ps1') $targets $res }
 if (Want 'freeze') { & (Join-Path $PSScriptRoot 'freeze.ps1') $targets $res }
 if (Want 'desk') { & (Join-Path $PSScriptRoot 'desk.ps1') $targets $res }
 if (Want 'trace') { & (Join-Path $PSScriptRoot 'trace.ps1') $targets $res }
-if (Want 'msi') { & (Join-Path $PSScriptRoot 'msi.ps1') $common $res }
-if (Want 'pack') { & (Join-Path $PSScriptRoot 'pack.ps1') $common $res }
+if (Want 'msi') { & (Join-Path $PSScriptRoot 'msi.ps1') $common $setup $res }
+if (Want 'pack') { & (Join-Path $PSScriptRoot 'pack.ps1') $common $setup $res }
 if (Want 'baseshots') {
     # 改善前的畫面，用來跟現在的逐張比對
     New-Settings @{}

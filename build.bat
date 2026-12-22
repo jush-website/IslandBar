@@ -12,7 +12,8 @@ if errorlevel 1 (
 taskkill /im IslandBar.exe /f >nul 2>nul
 
 echo === Building IslandBar.exe (first build downloads packages, please wait) ===
-dotnet publish src\IslandBar\IslandBar.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=false -p:DebugType=none -o publish
+if exist publish rmdir /s /q publish
+dotnet publish src\IslandBar\IslandBar.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=false -p:DebugType=none -o publish
 if errorlevel 1 goto :fail
 dotnet publish src\IslandBar\IslandBar.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:DebugType=none -o publish-portable
 if errorlevel 1 goto :fail

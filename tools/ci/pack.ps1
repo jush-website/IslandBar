@@ -1,12 +1,11 @@
-param($common, $res)
+param($common, $setup, $res)
 # 比較打包方式：檔案大小、啟動時間、記憶體
 function Out([string]$text) { Add-Content -Path (Join-Path $res 'pack.txt') -Value $text -Encoding utf8; Write-Host $text }
 $one = '-p:PublishSingleFile=true', '-p:IncludeNativeLibrariesForSelfExtract=true'
 $variants = @(
     @('免安裝版：單檔＋壓縮', ($one + '-p:EnableCompressionInSingleFile=true')),
-    @('一般檔案', @('-p:PublishSingleFile=false')),
-    @('單檔、不壓縮、原生元件放旁邊', @('-p:PublishSingleFile=true', '-p:EnableCompressionInSingleFile=false', '-p:IncludeNativeLibrariesForSelfExtract=false')),
-    @('單檔、不壓縮、原生元件自己解壓', ($one + '-p:EnableCompressionInSingleFile=false'))
+    @('安裝版：單檔、不壓縮、原生元件放旁邊', $setup),
+    @('對照：一般檔案', @('-p:PublishSingleFile=false'))
 )
 $i = 0
 foreach ($v in $variants) {
@@ -36,8 +35,8 @@ foreach ($v in $variants) {
         $h += $sw.ElapsedMilliseconds
     }
     Out ("    狀態列指令（ms）：" + ($h -join '  '))
-    if ($i -eq 1 -or $i -eq 3) {
-        # 包成單一 exe 時，原生元件的找法不一樣：每一種轉換都跑一次（一般檔案由 [health] 測）
+    if ($i -eq 1) {
+        # 包成單一 exe 時，原生元件要先解壓才能用：每一種轉換都跑一次（安裝版由 [health] 測）
         $hd = Join-Path $res "pack$i-health"; New-Item -ItemType Directory -Force $hd | Out-Null
         $p = Start-Process -FilePath $exe -ArgumentList '--health-test', $hd -PassThru
         if (-not $p.WaitForExit(900000)) { Stop-Process $p -Force; Out '    轉換測試逾時' }

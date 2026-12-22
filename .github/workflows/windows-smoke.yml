@@ -34,7 +34,7 @@ jobs:
         shell: pwsh
         run: |
           dotnet publish src/IslandBar/IslandBar.csproj -c Release -r win-x64 --self-contained true `
-            -p:PublishSingleFile=false -p:DebugType=none -o publish
+            -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=false -p:DebugType=none -o publish
 
       - name: Screenshots
         shell: pwsh

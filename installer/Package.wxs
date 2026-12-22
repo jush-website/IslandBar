@@ -27,13 +27,16 @@
     </StandardDirectory>
 
     <!--
-      其他檔案（執行環境、元件）：直接裝成一般檔案，不再全部包進一個 exe。
-      包成一個壓縮的 exe 時，每次啟動都要先在記憶體裡解壓縮，多用約 90 MB 記憶體、慢將近一倍。
+      IslandBar.exe 裡面有 .NET 和所有元件，但不壓縮：壓縮的話，每次啟動都要先在記憶體裡解開，多用約 90 MB。
+      旁邊只放幾個原生 DLL（畫面、語音辨識、WebView2）。
+      不要改成「全部裝成一般檔案」：更新換到一半、exe 已經在但其他檔案還沒到的時候，
+      Claude Code 剛好呼叫狀態列指令，就會跳出「You must install .NET Desktop Runtime」的錯誤視窗。
     -->
     <ComponentGroup Id="AppFiles" Directory="INSTALLFOLDER">
       <Files Include="$(var.PublishDir)**">
         <Exclude Files="$(var.PublishDir)IslandBar.exe" />
         <Exclude Files="$(var.PublishDir)**.pdb" />
+        <Exclude Files="$(var.PublishDir)*.xml" />
       </Files>
     </ComponentGroup>
 

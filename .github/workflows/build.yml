@@ -80,12 +80,13 @@ jobs:
             exit 1
           }
 
-      # 安裝版：一般檔案（開得快、記憶體少一半以上）；免安裝版：包成單一個壓縮的 exe（好帶著走）
+      # 安裝版：一個不壓縮的 exe＋幾個原生元件放旁邊（開得快、記憶體少一半以上；更新換到一半時也不會跳出「要先安裝 .NET」的錯誤視窗）
+      # 免安裝版：全部包成一個壓縮的 exe（好帶著走，但開啟時要在記憶體裡解壓縮）
       - name: Publish IslandBar
         shell: pwsh
         run: |
           $common = 'src/IslandBar/IslandBar.csproj', '-c', 'Release', '-r', 'win-x64', '--self-contained', 'true', '-p:DebugType=none', '-p:Version=${{ steps.ver.outputs.version }}'
-          dotnet publish @common -p:PublishSingleFile=false -o publish 2>&1 | Tee-Object -FilePath build.log
+          dotnet publish @common -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=false -o publish 2>&1 | Tee-Object -FilePath build.log
           if ($LASTEXITCODE -eq 0) {
             dotnet publish @common -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -o publish-portable 2>&1 | Tee-Object -FilePath build.log -Append
           }
@@ -113,7 +114,7 @@ jobs:
           New-Item -ItemType Directory -Force out | Out-Null
           Copy-Item dist\*.msi out\IslandBar-Setup-${{ steps.ver.outputs.version }}.msi
           Copy-Item publish-portable\IslandBar.exe out\IslandBar-portable.exe
-          Get-ChildItem out | Format-Table Name, Length
+          Get-ChildItem publish, out | Format-Table Name, Length
 
       - uses: actions/download-artifact@v4
         with:

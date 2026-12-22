@@ -1,7 +1,8 @@
-param($common, $res)
+param($common, $setup, $res)
 # 安裝檔：從正式版（單一壓縮 exe）升級到新版 → 再升一次 → 移除。跟 IslandBar 自己更新時用同一種方式執行。
 # 升級時 IslandBar 正在執行，好幾個 Claude Code 也一直在呼叫 --statusline（兩次升級都是）：
 # 檔案被占用時也要裝得完，換到一半的時候也不能跳出錯誤視窗。
+# （裝成 300 個一般檔案時，exe 已經在、其他檔案還沒到的那一兩秒，每個呼叫都會跳出「You must install .NET Desktop Runtime」）
 function Out([string]$text) { Add-Content -Path (Join-Path $res 'msi.txt') -Value $text -Encoding utf8; Write-Host $text }
 $dir = Join-Path $env:LOCALAPPDATA 'Programs\IslandBar'
 $t = $env:RUNNER_TEMP
@@ -67,10 +68,7 @@ $caller = {
     "呼叫 $n 次：沒有輸出 $empty、exe 暫時不在 $missing、卡住 $stuck"
 }
 
-$layouts = @(
-    @('一般檔案', @('-p:PublishSingleFile=false')),
-    @('單一 exe 不壓縮＋原生元件放旁邊', @('-p:PublishSingleFile=true', '-p:EnableCompressionInSingleFile=false', '-p:IncludeNativeLibrariesForSelfExtract=false'))
-)
+$layouts = , @('單一 exe 不壓縮＋原生元件放旁邊', $setup)
 $k = 0
 foreach ($lay in $layouts) {
     $k++
