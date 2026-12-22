@@ -6,6 +6,7 @@ $env:PYTHONUTF8 = '1'
 New-Item -ItemType Directory -Force results | Out-Null
 $res = (Resolve-Path results).Path
 $msg = "$env:MSG"
+function Short([string]$l) { $l.Trim() -replace '\s*\[[^\]]*csproj[^\]]*\]\s*$', '' -replace '^.*?src\\IslandBar\\', '' }
 function Want([string]$t) { $msg -match [regex]::Escape("[$t]") }
 function Out([string]$file, [string]$text) { Add-Content -Path (Join-Path $res $file) -Value $text -Encoding utf8; Write-Host $text }
 
@@ -24,8 +25,8 @@ $common = @('publish', 'src/IslandBar/IslandBar.csproj', '-c', 'Release', '-r', 
 $flags = @('-p:PublishSingleFile=true', '-p:IncludeNativeLibrariesForSelfExtract=true', '-p:EnableCompressionInSingleFile=true')
 & dotnet @common @flags -o publish 2>&1 | Out-File build.log -Encoding utf8
 $ok = Test-Path $newExe
-$errs = Select-String -Path build.log -Pattern ': error |error NU|error MSB' | ForEach-Object { $_.Line.Trim() -replace '^.*src\\IslandBar\\', '' } | Sort-Object -Unique | Select-Object -First 60
-$warns = Select-String -Path build.log -Pattern ': warning (CS|NU|MSB|MC)' | ForEach-Object { $_.Line.Trim() -replace '^.*src\\IslandBar\\', '' -replace ' \[.*$', '' } | Sort-Object -Unique | Select-Object -First 60
+$errs = Select-String -Path build.log -Pattern ': error |error NU|error MSB' | ForEach-Object { Short $_.Line } | Sort-Object -Unique | Select-Object -First 60
+$warns = Select-String -Path build.log -Pattern ': warning (CS|NU|MSB|MC)' | ForEach-Object { Short $_.Line } | Sort-Object -Unique | Select-Object -First 60
 Out 'build.txt' ("編譯：" + $(if ($ok) { '成功 {0:0.0} MB' -f ((Get-Item $newExe).Length / 1MB) } else { '失敗' }))
 if ($errs) { Out 'build.txt' ($errs -join "`n") }
 if ($warns) { Out 'build.txt' ("警告：`n" + ($warns -join "`n")) }
