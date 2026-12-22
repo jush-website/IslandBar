@@ -1,0 +1,48 @@
+name: Work branch check
+
+# 只在 work/** 分支跑：編譯、單元測試、量效能。結果推到 ci-work 分支。
+# 編譯沒過也不會把這次執行標成失敗（看結果檔就好），不會一直跳出「run failed」。
+# 要跑哪些項目寫在提交訊息裡：[perf] [trace] [freeze] [pack] [health] [shots]
+on:
+  push:
+    branches: ['work/**']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: work-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  win:
+    runs-on: windows-latest
+    timeout-minutes: 75
+    env:
+      MSG: ${{ github.event.head_commit.message }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            8.0.x
+            10.0.x
+
+      - name: Run checks
+        shell: pwsh
+        continue-on-error: true
+        run: ./tools/ci/work.ps1
+
+      - name: Push results to ci-work branch
+        shell: bash
+        run: |
+          mkdir -p results && cd results
+          echo "${{ github.sha }}" > sha.txt
+          git init -q -b ci-work
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add -A
+          git commit -q -m "work results ${{ github.sha }}"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" ci-work
