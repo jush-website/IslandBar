@@ -236,11 +236,26 @@ namespace IslandBar.Services
                     if (req == null) return;
                     req.Remote = remote.ToString();
                     await RouteAsync(req, ns);
+                    await FinishAsync(client, ns);
                 }
                 catch (OperationCanceledException) { }
                 catch (IOException) { }
                 catch (Exception ex) { Log.Write("PhoneShare: " + ex.GetType().Name + " " + ex.Message); }
             }
+        }
+
+        /// <summary>先說「我講完了」，再等對方關（最多 2 秒，還在傳的就丟掉）：直接關掉的話，手機可能連錯誤訊息都收不到</summary>
+        private async Task FinishAsync(TcpClient client, NetworkStream ns)
+        {
+            try
+            {
+                client.Client.Shutdown(SocketShutdown.Send);
+                using var wait = CancellationTokenSource.CreateLinkedTokenSource(_cts.Token);
+                wait.CancelAfter(2000);
+                var rest = new byte[8192];
+                while (await ns.ReadAsync(rest, wait.Token) > 0) { }
+            }
+            catch { }
         }
 
         private static async Task<Request> ReadRequestAsync(NetworkStream ns, CancellationToken ct)
@@ -443,7 +458,7 @@ namespace IslandBar.Services
                 long size = fs.Length;
                 string ascii = new string(o.Name.Select(ch => ch < 128 && ch >= 32 && ch != '"' && ch != '\\' ? ch : '_').ToArray());
                 string disp = $"Content-Disposition: {(inline ? "inline" : "attachment")}; filename=\"{ascii}\"; filename*=UTF-8''{Uri.EscapeDataString(o.Name)}\r\n";
-                string head = $"HTTP/1.1 200 OK\r\nContent-Type: {MimeOf(o.Name)}\r\nContent-Length: {size}\r\n{disp}Cache-Control: no-store\r\nConnection: close\r\n\r\n";
+                string head = $"HTTP/1.1 200 OK\r\nContent-Type: {MimeOf(o.Name)}\r\nContent-Length: {size}\r\n{disp}X-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n";
                 var hb = Encoding.UTF8.GetBytes(head);
                 await ns.WriteAsync(hb, _cts.Token);
                 // 只送一開始說好的長度（檔案可能還在變大）；手機一分鐘都沒收就當作斷線
@@ -536,7 +551,7 @@ namespace IslandBar.Services
 
         public static string SafeName(string name)
         {
-            name = System.IO.Path.GetFileName((name ?? "").Replace('\\', '/').Split('/').Last());
+            name = (name ?? "").Replace('\\', '/').Split('/').Last();   // 只留最後一段（不用 GetFileName：它會把「a:b.txt」的 a 當成磁碟機代號丟掉）
             var invalid = System.IO.Path.GetInvalidFileNameChars();
             name = new string(name.Where(c => !invalid.Contains(c) && c >= 32).ToArray()).Trim().TrimEnd('.', ' ').TrimStart('.');
             if (name.Length == 0) name = "手機檔案_" + DateTime.Now.ToString("yyyyMMdd_HHmmss");

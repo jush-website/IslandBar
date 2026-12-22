@@ -3,11 +3,11 @@ param($common, $res)
 function Out([string]$text) { Add-Content -Path (Join-Path $res 'pack.txt') -Value $text -Encoding utf8; Write-Host $text }
 $one = '-p:PublishSingleFile=true', '-p:IncludeNativeLibrariesForSelfExtract=true'
 $variants = @(
-    @('現在：單檔＋壓縮', ($one + '-p:EnableCompressionInSingleFile=true')),
-    @('單檔、不壓縮', ($one + '-p:EnableCompressionInSingleFile=false')),
-    @('單檔、不壓縮＋預先編譯', ($one + '-p:EnableCompressionInSingleFile=false' + '-p:PublishReadyToRun=true')),
-    @('資料夾', @('-p:PublishSingleFile=false')),
-    @('資料夾＋預先編譯', @('-p:PublishSingleFile=false', '-p:PublishReadyToRun=true'))
+    @('免安裝版：單檔＋壓縮', ($one + '-p:EnableCompressionInSingleFile=true')),
+    @('安裝版：一般檔案', @('-p:PublishSingleFile=false')),
+    @('安裝版＋GC 不另開執行緒', @('-p:PublishSingleFile=false', '-p:ConcurrentGarbageCollection=false')),
+    @('安裝版＋關掉 PGO', @('-p:PublishSingleFile=false', '-p:TieredPGO=false')),
+    @('安裝版＋兩個都用', @('-p:PublishSingleFile=false', '-p:ConcurrentGarbageCollection=false', '-p:TieredPGO=false'))
 )
 $i = 0
 foreach ($v in $variants) {

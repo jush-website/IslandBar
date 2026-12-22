@@ -42,6 +42,22 @@ namespace IslandBar
             }
         }
 
+        /// <summary>
+        /// 寫別的程式的設定檔（Claude Code、Codex）：一樣先寫好暫存檔再一次換掉，寫到一半當掉不會弄壞它；不另外留 .bak。
+        /// 檔案本身是連結（symlink）的話直接寫進去，不要把連結換成一般檔案。
+        /// </summary>
+        public static void WriteForeign(string path, string text)
+        {
+            lock (WriteLock)
+            {
+                var fi = new FileInfo(path);
+                if (fi.Exists && fi.Attributes.HasFlag(FileAttributes.ReparsePoint)) { File.WriteAllText(path, text); return; }
+                string tmp = path + ".islandbar.tmp";
+                File.WriteAllText(tmp, text);
+                File.Move(tmp, path, true);
+            }
+        }
+
         /// <summary>在背景寫（同一個檔案連續存很多次只寫最後一次）；結束程式前要呼叫 FlushAll</summary>
         public static void WriteLater(string path, string text)
         {

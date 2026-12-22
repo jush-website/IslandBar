@@ -17,6 +17,8 @@
     <ApplicationIcon>Assets\island.ico</ApplicationIcon>
     <Product>IslandBar</Product>
     <Description>Dynamic Island for Windows</Description>
+    <!-- 介面只有中文：不用帶其他 12 種語言的元件訊息 -->
+    <SatelliteResourceLanguages>zh-Hant</SatelliteResourceLanguages>
   </PropertyGroup>
 
   <ItemGroup>

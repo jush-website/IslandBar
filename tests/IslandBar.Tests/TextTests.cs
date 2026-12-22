@@ -44,7 +44,7 @@ namespace IslandBar.Tests
             Assert.Equal(new[] { "2", "2b" }, b[2].Output);
             Assert.True(b[3].IsCurrent);
             Assert.False(b[2].IsCurrent);
-            Assert.Empty(TerminalText.Split("").Where(x => !x.IsPreamble));
+            Assert.DoesNotContain(TerminalText.Split(""), x => !x.IsPreamble);
         }
 
         [Fact]

@@ -13,21 +13,20 @@ function Out([string]$file, [string]$text) { Add-Content -Path (Join-Path $res $
 # ---------------- 改善前的版本（正式發布的那一版） ----------------
 $base = 'v1.16.65'
 $baseExe = Join-Path $env:RUNNER_TEMP 'base\IslandBar.exe'
-if ((Want 'perf') -or (Want 'freeze') -or (Want 'trace') -or (Want 'desk')) {
+if ((Want 'perf') -or (Want 'freeze') -or (Want 'trace') -or (Want 'desk') -or (Want 'baseshots')) {
     New-Item -ItemType Directory -Force (Split-Path $baseExe) | Out-Null
     gh release download $base --repo $env:GITHUB_REPOSITORY --pattern 'IslandBar-portable.exe' --output $baseExe --clobber
     Out 'info.txt' ("base $base {0:0.0} MB" -f ((Get-Item $baseExe).Length / 1MB))
 }
 
-# ---------------- 編譯現在的版本 ----------------
+# ---------------- 編譯現在的版本（安裝版的樣子：一般檔案，不包成單一 exe） ----------------
 $newExe = Join-Path $PWD 'publish\IslandBar.exe'
 $common = @('publish', 'src/IslandBar/IslandBar.csproj', '-c', 'Release', '-r', 'win-x64', '--self-contained', 'true', '-p:DebugType=none')
-$flags = @('-p:PublishSingleFile=true', '-p:IncludeNativeLibrariesForSelfExtract=true', '-p:EnableCompressionInSingleFile=true')
-& dotnet @common @flags -o publish 2>&1 | Out-File build.log -Encoding utf8
+& dotnet @common '-p:PublishSingleFile=false' -o publish 2>&1 | Out-File build.log -Encoding utf8
 $ok = Test-Path $newExe
 $errs = Select-String -Path build.log -Pattern ': error |error NU|error MSB' | ForEach-Object { Short $_.Line } | Sort-Object -Unique | Select-Object -First 60
 $warns = Select-String -Path build.log -Pattern ': warning (CS|NU|MSB|MC)' | ForEach-Object { Short $_.Line } | Sort-Object -Unique | Select-Object -First 60
-Out 'build.txt' ("編譯：" + $(if ($ok) { '成功 {0:0.0} MB' -f ((Get-Item $newExe).Length / 1MB) } else { '失敗' }))
+Out 'build.txt' ("編譯：" + $(if ($ok) { '成功 {0:0} MB、{1} 個檔' -f ((Get-ChildItem publish -Recurse -File | Measure-Object Length -Sum).Sum / 1MB), (Get-ChildItem publish -Recurse -File).Count } else { '失敗' }))
 if ($errs) { Out 'build.txt' ($errs -join "`n") }
 if ($warns) { Out 'build.txt' ("警告：`n" + ($warns -join "`n")) }
 
@@ -46,7 +45,15 @@ if (Want 'perf') { & (Join-Path $PSScriptRoot 'perf.ps1') $targets $res }
 if (Want 'freeze') { & (Join-Path $PSScriptRoot 'freeze.ps1') $targets $res }
 if (Want 'desk') { & (Join-Path $PSScriptRoot 'desk.ps1') $targets $res }
 if (Want 'trace') { & (Join-Path $PSScriptRoot 'trace.ps1') $targets $res }
+if (Want 'msi') { & (Join-Path $PSScriptRoot 'msi.ps1') $common $res }
 if (Want 'pack') { & (Join-Path $PSScriptRoot 'pack.ps1') $common $res }
+if (Want 'baseshots') {
+    # 改善前的畫面，用來跟現在的逐張比對
+    New-Settings @{}
+    New-Item -ItemType Directory -Force "$res\base" | Out-Null
+    $p = Start-Process -FilePath $baseExe -ArgumentList '--shot', "$res\base" -PassThru
+    if (-not $p.WaitForExit(400000)) { Stop-Process $p -Force }
+}
 if (Want 'shots') {
     New-Settings @{}
     $p = Start-Process -FilePath $newExe -ArgumentList '--shot', $res -PassThru

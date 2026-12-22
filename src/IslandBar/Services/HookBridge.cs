@@ -214,7 +214,7 @@ namespace IslandBar.Services
             {
                 root["statusLine"] = new JsonObject { ["type"] = "command", ["command"] = StatusLineCommand, ["padding"] = 0 };
             }
-            File.WriteAllText(path, root.ToJsonString(new JsonSerializerOptions { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping }));
+            SafeFile.WriteForeign(path, root.ToJsonString(new JsonSerializerOptions { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping }));
             return path;
         }
 
@@ -234,7 +234,7 @@ namespace IslandBar.Services
                     try { File.Delete(ChainFile); } catch { }
                 }
             }
-            File.WriteAllText(path, root.ToJsonString(new JsonSerializerOptions { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping }));
+            SafeFile.WriteForeign(path, root.ToJsonString(new JsonSerializerOptions { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping }));
         }
 
         private static string ReadStdin(TimeSpan timeout)
@@ -377,7 +377,7 @@ namespace IslandBar.Services
                     }
                 });
             }
-            File.WriteAllText(path, root.ToJsonString(new JsonSerializerOptions { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping }));
+            SafeFile.WriteForeign(path, root.ToJsonString(new JsonSerializerOptions { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping }));
             return path;
         }
 
@@ -396,7 +396,7 @@ namespace IslandBar.Services
                 }
             }
             if (hooks.Count == 0) root.Remove("hooks");
-            File.WriteAllText(path, root.ToJsonString(new JsonSerializerOptions { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping }));
+            SafeFile.WriteForeign(path, root.ToJsonString(new JsonSerializerOptions { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping }));
         }
 
         private static void RemoveOurs(JsonArray arr)
@@ -431,7 +431,7 @@ namespace IslandBar.Services
             }
             string exe = (Environment.ProcessPath ?? "IslandBar.exe").Replace('\\', '/');
             lines.Insert(0, $"notify = [\"{exe}\", \"--hook\", \"codex\"]  # IslandBar 任務完成提醒");
-            File.WriteAllLines(path, lines);
+            SafeFile.WriteForeign(path, string.Join(Environment.NewLine, lines) + Environment.NewLine);
             return path;
         }
 
@@ -440,7 +440,7 @@ namespace IslandBar.Services
             string path = CodexConfigPath;
             if (!File.Exists(path)) return;
             var lines = File.ReadAllLines(path).Where(l => !(l.TrimStart().StartsWith("notify") && l.Contains("IslandBar"))).ToList();
-            File.WriteAllLines(path, lines);
+            SafeFile.WriteForeign(path, string.Join(Environment.NewLine, lines) + Environment.NewLine);
         }
     }
 }
