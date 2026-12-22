@@ -1,5 +1,8 @@
 # IslandBar 更新紀錄
 
+## v1.16.64
+- 修好檔案轉換「圖片 → PDF」（還有 PDF 壓縮、轉黑白）失敗，出現「UnauthorizedAccessException: MemoryStream…」的問題
+
 ## v1.16.63
 - 終端機複製：「複製」旁邊多一個「重新整理」（也可以按 F5），終端機有新輸出時不用關掉重開
 
