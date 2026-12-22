@@ -13,7 +13,7 @@ function Out([string]$file, [string]$text) { Add-Content -Path (Join-Path $res $
 # ---------------- 改善前的版本（正式發布的那一版） ----------------
 $base = 'v1.16.65'
 $baseExe = Join-Path $env:RUNNER_TEMP 'base\IslandBar.exe'
-if ((Want 'perf') -or (Want 'freeze') -or (Want 'trace')) {
+if ((Want 'perf') -or (Want 'freeze') -or (Want 'trace') -or (Want 'desk')) {
     New-Item -ItemType Directory -Force (Split-Path $baseExe) | Out-Null
     gh release download $base --repo $env:GITHUB_REPOSITORY --pattern 'IslandBar-portable.exe' --output $baseExe --clobber
     Out 'info.txt' ("base $base {0:0.0} MB" -f ((Get-Item $baseExe).Length / 1MB))
@@ -32,6 +32,7 @@ if ($errs) { Out 'build.txt' ($errs -join "`n") }
 if ($warns) { Out 'build.txt' ("警告：`n" + ($warns -join "`n")) }
 
 if (Test-Path tests/IslandBar.Tests/IslandBar.Tests.csproj) {
+    tzutil /s 'Taipei Standard Time'    # 跟使用者同一個時區測（行事曆的時間換算才測得到）
     & dotnet test tests/IslandBar.Tests/IslandBar.Tests.csproj -c Release --nologo -v q 2>&1 | Out-File test.log -Encoding utf8
     Out 'tests.txt' ((Get-Content test.log | Select-Object -Last 60) -join "`n")
 }
@@ -43,6 +44,7 @@ $targets += , @('現在', $newExe)
 
 if (Want 'perf') { & (Join-Path $PSScriptRoot 'perf.ps1') $targets $res }
 if (Want 'freeze') { & (Join-Path $PSScriptRoot 'freeze.ps1') $targets $res }
+if (Want 'desk') { & (Join-Path $PSScriptRoot 'desk.ps1') $targets $res }
 if (Want 'trace') { & (Join-Path $PSScriptRoot 'trace.ps1') $targets $res }
 if (Want 'pack') { & (Join-Path $PSScriptRoot 'pack.ps1') $common $res }
 if (Want 'shots') {

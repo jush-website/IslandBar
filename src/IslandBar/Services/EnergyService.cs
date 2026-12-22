@@ -411,6 +411,7 @@ namespace IslandBar.Services
                 if (suf == "T") return 35;
                 if (suf == "U") return 15;
                 if (suf == "V") return 17;
+                if (suf.StartsWith("G")) return 15;   // 筆電的 i5-1135G7、i7-1065G7
                 if (suf == "P") return 28;
                 if (suf.StartsWith("H")) return 45;
                 return 65;

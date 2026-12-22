@@ -255,7 +255,7 @@ namespace IslandBar.Services
         private static string Str(JsonElement e, string name) =>
             e.ValueKind == JsonValueKind.Object && e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
 
-        private static void ParseClaude(string json, AgentEvent ev)
+        internal static void ParseClaude(string json, AgentEvent ev)
         {
             ev.Kind = "stop";
             if (string.IsNullOrWhiteSpace(json)) return;
@@ -272,7 +272,7 @@ namespace IslandBar.Services
             catch { }
         }
 
-        private static void ParseCodex(string json, AgentEvent ev)
+        internal static void ParseCodex(string json, AgentEvent ev)
         {
             ev.Kind = "turn-complete";
             try

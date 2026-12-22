@@ -50,6 +50,25 @@ public static class W
     public static void Suspend(int pid) { using (var p = Process.GetProcessById(pid)) NtSuspendProcess(p.Handle); }
     public static void Resume(int pid) { using (var p = Process.GetProcessById(pid)) NtResumeProcess(p.Handle); }
     public static void Chord(byte a, byte b) { keybd_event(a, 0, 0, UIntPtr.Zero); Thread.Sleep(40); keybd_event(b, 0, 0, UIntPtr.Zero); Thread.Sleep(40); keybd_event(b, 0, 2, UIntPtr.Zero); Thread.Sleep(40); keybd_event(a, 0, 2, UIntPtr.Zero); }
+    [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr h, int a, out int v, int n);
+    [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
+    [DllImport("user32.dll", EntryPoint = "GetWindowLongW")] static extern int GetWindowLong(IntPtr h, int i);
+    public static bool Visible(IntPtr h) { int c; return IsWindowVisible(h) && !IsIconic(h) && !(DwmGetWindowAttribute(h, 14, out c, 4) == 0 && c != 0); }
+    public static bool TopMost(IntPtr h) { return (GetWindowLong(h, -20) & 8) != 0; }
+    /// 疊在 h 上面、而且真的蓋到它的別的程式視窗（由上到下）
+    public static string CoveredBy(IntPtr h)
+    {
+        RECT me; if (!GetWindowRect(h, out me)) return "?";
+        uint pid = PidOf(h); var list = new List<string>(); bool below = false;
+        EnumWindows((w, l) =>
+        {
+            if (w == h) { below = true; return false; }
+            RECT r; if (!Visible(w) || PidOf(w) == pid || !GetWindowRect(w, out r)) return true;
+            if (r.L >= me.R || r.R <= me.L || r.T >= me.B || r.B <= me.T) return true;
+            list.Add(Class(w) + (Title(w).Length > 0 ? "「" + Title(w) + "」" : "")); return true;
+        }, IntPtr.Zero);
+        return !below ? "（找不到視窗）" : list.Count == 0 ? "沒有" : string.Join("、", list);
+    }
     /// 由上到下列出看得到的視窗（看疊放順序）
     public static string ZOrder(int max)
     {
@@ -81,6 +100,17 @@ function New-Settings([hashtable]$over) {
     Remove-Item $global:DataDir -Recurse -Force -ErrorAction SilentlyContinue
     New-Item -ItemType Directory -Force $global:DataDir | Out-Null
     [IO.File]::WriteAllText((Join-Path $global:DataDir 'settings.json'), ($s | ConvertTo-Json -Depth 8), [Text.UTF8Encoding]::new($false))
+}
+
+Add-Type -AssemblyName System.Drawing, System.Windows.Forms
+function Save-Screen([string]$path) {
+    $b = [Windows.Forms.Screen]::PrimaryScreen.Bounds
+    $bmp = [Drawing.Bitmap]::new($b.Width, $b.Height)
+    try { $g = [Drawing.Graphics]::FromImage($bmp); $g.CopyFromScreen($b.Location, [Drawing.Point]::Empty, $b.Size); $g.Dispose(); $bmp.Save($path) } catch { } finally { $bmp.Dispose() }
+}
+function Find-Window([int]$procId, [string]$title) {
+    foreach ($h in [W]::Of([uint32]$procId, $false)) { if ([W]::Title($h) -eq $title) { return $h } }
+    [IntPtr]::Zero
 }
 
 function Stop-App { Get-Process IslandBar -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue; Start-Sleep -Milliseconds 800 }

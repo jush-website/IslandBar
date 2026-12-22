@@ -2,7 +2,7 @@ name: Work branch check
 
 # 只在 work/** 分支跑：編譯、單元測試、量效能。結果推到 ci-work 分支。
 # 編譯沒過也不會把這次執行標成失敗（看結果檔就好），不會一直跳出「run failed」。
-# 要跑哪些項目寫在提交訊息裡：[perf] [trace] [freeze] [pack] [health] [shots]
+# 要跑哪些項目寫在提交訊息裡：[perf] [trace] [freeze] [desk] [pack] [health] [shots]
 on:
   push:
     branches: ['work/**']
@@ -40,11 +40,13 @@ jobs:
         if: always()
         shell: bash
         run: |
+          # work/optimize → ci-work；其他（例如 work/pack）→ ci-work-pack，可以同時跑
+          n="${GITHUB_REF_NAME#work/}"; b=ci-work; [ "$n" = optimize ] || b="ci-work-$n"
           mkdir -p results && cd results
           echo "${{ github.sha }}" > sha.txt
-          git init -q -b ci-work
+          git init -q -b "$b"
           git config user.name "github-actions"
           git config user.email "github-actions@users.noreply.github.com"
           git add -A
           git commit -q -m "work results ${{ github.sha }}"
-          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" ci-work
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" "$b"

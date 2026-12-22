@@ -291,7 +291,7 @@ namespace IslandBar.Services
             return name == "primary" ? "主要額度" : "次要額度";
         }
 
-        private static QuotaWindow CodexWindow(string name, JsonElement w, bool fromWham, string model = null)
+        internal static QuotaWindow CodexWindow(string name, JsonElement w, bool fromWham, string model = null)
         {
             if (w.ValueKind != JsonValueKind.Object) return null;
             double? minutes = fromWham
@@ -863,7 +863,7 @@ namespace IslandBar.Services
             };
         }
 
-        private static List<QuotaWindow> LiveClaudeWindows(JsonElement usage)
+        internal static List<QuotaWindow> LiveClaudeWindows(JsonElement usage)
         {
             var windows = new List<QuotaWindow>();
             if (usage.TryGetProperty("limits", out var limits) && limits.ValueKind == JsonValueKind.Array && limits.GetArrayLength() > 0)
@@ -1365,13 +1365,13 @@ namespace IslandBar.Services
         }
 
         /// <summary>同一模型的 High/Medium/Low 共用額度，合併成一列，取用得最多的那個</summary>
-        private static List<QuotaWindow> ParseAntigravity(string json)
+        internal static List<QuotaWindow> ParseAntigravity(string json)
         {
             var summary = ParseAntigravitySummary(json);
             if (summary.Count > 0) return summary;
             var families = new Dictionary<string, (double remaining, DateTimeOffset? resets)>();
             using var doc = JsonDocument.Parse(json);
-            if (!doc.RootElement.TryGetProperty("userStatus", out var us) ||
+            if (doc.RootElement.ValueKind != JsonValueKind.Object || !doc.RootElement.TryGetProperty("userStatus", out var us) || us.ValueKind != JsonValueKind.Object ||
                 !us.TryGetProperty("cascadeModelConfigData", out var cm) ||
                 !cm.TryGetProperty("clientModelConfigs", out var configs) || configs.ValueKind != JsonValueKind.Array)
                 return new List<QuotaWindow>();
