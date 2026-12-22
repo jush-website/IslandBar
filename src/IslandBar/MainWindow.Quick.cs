@@ -71,6 +71,7 @@ namespace IslandBar
             {
                 QuickSubTitle.Text = "聲音：輸出裝置與各程式音量";
                 _mixerSig = "";
+                QuickSubList.Children.Clear();
                 BuildMixer();
                 if (_mixerTimer.Tag == null) { _mixerTimer.Tag = 1; _mixerTimer.Tick += (s, e) => { if (_quickSub == "mixer" && _mode == IslandMode.Expanded) BuildMixer(); else _mixerTimer.Stop(); }; }
                 _mixerTimer.Start();
@@ -112,11 +113,25 @@ namespace IslandBar
         //  聲音
         // ================================================================
 
-        /// <summary>程式清單變了才重畫；只是音量變了就只更新滑桿（拖到一半不會被打斷）</summary>
-        private void BuildMixer()
+        private bool _mixerBusy;
+
+        /// <summary>在背景讀好再畫（要問音訊服務和每個程式，慢的時候要好幾百毫秒）</summary>
+        private async void BuildMixer()
         {
-            var outs = AudioMixer.Outputs();
-            var apps = AudioMixer.Apps();
+            if (_mixerBusy) return;
+            _mixerBusy = true;
+            try
+            {
+                var (outs, apps) = await Task.Run(() => (AudioMixer.Outputs(), AudioMixer.Apps()));
+                if (_quickSub == "mixer") PaintMixer(outs, apps);   // 讀完時可能已經關掉了
+            }
+            catch (Exception ex) { Log.Error("Mixer", ex); }
+            finally { _mixerBusy = false; }
+        }
+
+        /// <summary>程式清單變了才重畫；只是音量變了就只更新滑桿（拖到一半不會被打斷）</summary>
+        private void PaintMixer(List<OutputDevice> outs, List<AppVolume> apps)
+        {
             string sig = string.Join("|", outs.Select(o => o.Id + o.IsDefault)) + "#" + string.Join("|", apps.Select(a => a.Key + a.Active));
             _mixerApps = apps;
             if (sig == _mixerSig)
@@ -149,12 +164,12 @@ namespace IslandBar
                 };
                 var id = o.Id;
                 if (!o.IsDefault)
-                    chip.MouseLeftButtonUp += (s, e) =>
+                    chip.MouseLeftButtonUp += async (s, e) =>
                     {
                         e.Handled = true;
-                        if (AudioMixer.SetDefaultOutput(id)) ShowNotice("改用：" + o.Name, TimeSpan.FromSeconds(2));
+                        if (await Task.Run(() => AudioMixer.SetDefaultOutput(id))) ShowNotice("改用：" + o.Name, TimeSpan.FromSeconds(2));
                         _mixerSig = "";
-                        Dispatcher.BeginInvoke(new Action(BuildMixer), DispatcherPriority.Background);
+                        BuildMixer();
                     };
                 wrap.Children.Add(chip);
             }

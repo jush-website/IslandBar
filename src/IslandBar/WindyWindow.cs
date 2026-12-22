@@ -153,7 +153,7 @@ namespace IslandBar
                 _web.CoreWebView2.NewWindowRequested += (s, e) =>
                 {
                     e.Handled = true;
-                    try { Process.Start(new ProcessStartInfo(e.Uri) { UseShellExecute = true }); } catch { }
+                    Shell.Open(e.Uri);
                 };
                 _web.CoreWebView2.NavigationCompleted += (s, e) =>
                 {

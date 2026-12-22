@@ -132,7 +132,7 @@ namespace IslandBar
                 try
                 {
                     Directory.CreateDirectory(PhoneShareFolder);
-                    System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(PhoneShareFolder) { UseShellExecute = true });
+                    Shell.Open(PhoneShareFolder);
                 }
                 catch (Exception ex) { Log.Error("PhoneShare.OpenFolder", ex); }
             };

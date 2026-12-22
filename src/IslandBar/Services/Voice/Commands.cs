@@ -456,7 +456,7 @@ namespace IslandBar.Services.Voice
             if (DryRun) { Log.Write("Voice（測試）: 打開 " + exe + " " + url); return true; }
             try
             {
-                Process.Start(new ProcessStartInfo(exe, "\"" + url + "\"") { UseShellExecute = true });
+                using var p = Process.Start(new ProcessStartInfo(exe, "\"" + url + "\"") { UseShellExecute = true });
                 Log.Write("Voice: 用 " + exe + " 開啟 " + SafeTarget(url));
                 return true;
             }
@@ -473,10 +473,9 @@ namespace IslandBar.Services.Voice
             if (DryRun) { Log.Write("Voice（測試）: 打開 " + target); return true; }
             try
             {
-                if (target.StartsWith("shell:", StringComparison.OrdinalIgnoreCase))
-                    Process.Start(new ProcessStartInfo("explorer.exe", target) { UseShellExecute = true });
-                else
-                    Process.Start(new ProcessStartInfo(target) { UseShellExecute = true });
+                using var p = Process.Start(target.StartsWith("shell:", StringComparison.OrdinalIgnoreCase)
+                    ? new ProcessStartInfo("explorer.exe", target) { UseShellExecute = true }
+                    : new ProcessStartInfo(target) { UseShellExecute = true });
                 Log.Write("Voice: 開啟 " + SafeTarget(target));
                 return true;
             }

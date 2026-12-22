@@ -45,6 +45,9 @@ namespace IslandBar
         private Brush Secondary => LightInk ? DarkUi.Dim : SecondaryDark;
         private Brush Tertiary => LightInk ? DarkUi.Faint : TertiaryDark;
         private Brush Track => LightInk ? Frozen(Color.FromArgb(0x24, 0, 0, 0)) : TrackDark;
+        /// <summary>有顏色的字、圖示：淺色風格的底上不夠清楚就調深（圖示 2.2、字 4.5）</summary>
+        private Brush Clear(string hex, double ratio = UiTheme.TextContrast) =>
+            !LightInk ? Hex(hex) : Frozen(UiTheme.Readable((Color)ColorConverter.ConvertFromString(hex), ratio, UiTheme.Over(UiTheme.Current.Panel, UiTheme.Current.Bg)));
         private Brush AccentInk => _cfg.Style == "theme" ? DarkUi.AccentText : Hex("#34D3C0");
 
         /// <summary>開啟 Windy 雷達（交給 App 處理）</summary>
@@ -434,7 +437,7 @@ namespace IslandBar
                 bool day = t.Hour >= 6 && t.Hour < 18;
                 var col = new StackPanel { Margin = new Thickness(0, 2, 6, 2) };
                 var head = new StackPanel { Orientation = Orientation.Horizontal };
-                head.Children.Add(new TextBlock { Text = day ? "☀" : "☾", FontFamily = SymbolFont, FontSize = 11, Foreground = day ? Hex("#FFC940") : Hex("#9DB4FF"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 5, 0) });
+                head.Children.Add(new TextBlock { Text = day ? "☀" : "☾", FontFamily = SymbolFont, FontSize = 11, Foreground = Clear(day ? "#FFC940" : "#9DB4FF", 2.2), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 5, 0) });
                 head.Children.Add(new TextBlock { Text = c.name, FontSize = 12, Foreground = Secondary, VerticalAlignment = VerticalAlignment.Center });
                 col.Children.Add(head);
                 col.Children.Add(new TextBlock { Text = _settings.Use24Hour ? t.ToString("HH:mm") : t.ToString("h:mm", ZhTw), FontSize = 22, FontWeight = FontWeights.SemiBold });
@@ -496,7 +499,7 @@ namespace IslandBar
             var glyph = new TextBlock
             {
                 Text = WeatherService.Glyph(f.Code, f.IsDay), FontFamily = SymbolFont, FontSize = 30,
-                Foreground = Hex(WeatherService.GlyphColor(f.Code, f.IsDay)), VerticalAlignment = VerticalAlignment.Center
+                Foreground = Clear(WeatherService.GlyphColor(f.Code, f.IsDay), 2.2), VerticalAlignment = VerticalAlignment.Center
             };
             head.Children.Add(glyph);
             var mid = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(10, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
@@ -530,13 +533,13 @@ namespace IslandBar
                 col.Children.Add(new TextBlock { Text = name, FontSize = 11, Foreground = Secondary, HorizontalAlignment = HorizontalAlignment.Center });
                 col.Children.Add(new TextBlock
                 {
-                    Text = WeatherService.Glyph(d.Code), FontFamily = SymbolFont, FontSize = 16, Foreground = Hex(WeatherService.GlyphColor(d.Code)),
+                    Text = WeatherService.Glyph(d.Code), FontFamily = SymbolFont, FontSize = 16, Foreground = Clear(WeatherService.GlyphColor(d.Code), 2.2),
                     HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 2, 0, 2)
                 });
                 col.Children.Add(new TextBlock { Text = $"{d.Max:0}°", FontSize = 12, FontWeight = FontWeights.SemiBold, HorizontalAlignment = HorizontalAlignment.Center });
                 col.Children.Add(new TextBlock { Text = $"{d.Min:0}°", FontSize = 11, Foreground = Tertiary, HorizontalAlignment = HorizontalAlignment.Center });
                 if (d.Precip is int p && p >= 20)
-                    col.Children.Add(new TextBlock { Text = $"{p}%", FontSize = 10, Foreground = Hex("#5AC8FA"), HorizontalAlignment = HorizontalAlignment.Center });
+                    col.Children.Add(new TextBlock { Text = $"{p}%", FontSize = 10, Foreground = Clear("#5AC8FA"), HorizontalAlignment = HorizontalAlignment.Center });
                 days.Children.Add(col);
             }
             _stack.Children.Add(days);
@@ -730,7 +733,7 @@ namespace IslandBar
                 var name = new TextBlock { FontSize = 13, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
                 name.Inlines.Add(new System.Windows.Documents.Run(n.Name + (n.IsLocal ? "（本機）" : "")));
                 if (!n.Online) name.Inlines.Add(new System.Windows.Documents.Run("  離線") { Foreground = Tertiary, FontSize = 11 });
-                else if (n.Busy) name.Inlines.Add(new System.Windows.Documents.Run("  ▸ " + (string.IsNullOrEmpty(model) ? "推論中" : PairService.ShortModel(model))) { Foreground = Hex("#FF9F0A"), FontSize = 12 });
+                else if (n.Busy) name.Inlines.Add(new System.Windows.Documents.Run("  ▸ " + (string.IsNullOrEmpty(model) ? "推論中" : PairService.ShortModel(model))) { Foreground = Clear("#FF9F0A"), FontSize = 12 });
                 Grid.SetColumn(name, 1);
                 row.Children.Add(name);
                 var gpu = new TextBlock
@@ -798,7 +801,7 @@ namespace IslandBar
                 bool soon = !e.AllDay && e.Start > now && (e.Start - now).TotalMinutes <= 60;
                 bool ongoing = !e.AllDay && e.Start <= now;
                 string when = ongoing ? "進行中" : soon ? $"{Math.Ceiling((e.Start - now).TotalMinutes)} 分後" : DayLabel(e.Start, now) + (e.AllDay ? " 全天" : " " + e.Start.ToString("HH:mm"));
-                var whenTb = new TextBlock { Text = when, FontSize = 12, Foreground = soon || ongoing ? Hex("#FF9F0A") : Secondary, VerticalAlignment = VerticalAlignment.Center };
+                var whenTb = new TextBlock { Text = when, FontSize = 12, Foreground = soon || ongoing ? Clear("#FF9F0A") : Secondary, VerticalAlignment = VerticalAlignment.Center };
                 Grid.SetColumn(whenTb, 1);
                 row.Children.Add(whenTb);
                 var title = new TextBlock { Text = e.Summary, FontSize = 13, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };

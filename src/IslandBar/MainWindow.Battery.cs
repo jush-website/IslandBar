@@ -294,7 +294,7 @@ namespace IslandBar
                 string path = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "IslandBar", "battery-report.txt");
                 System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path));
                 System.IO.File.WriteAllText(path, text, System.Text.Encoding.UTF8);
-                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("notepad.exe", "\"" + path + "\"") { UseShellExecute = true });
+                Shell.Open("notepad.exe", "\"" + path + "\"");
             }
             catch (Exception ex) { Log.Error("OpenBatteryReport", ex); }
         }

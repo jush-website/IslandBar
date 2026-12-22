@@ -301,7 +301,7 @@ namespace IslandBar
             try { size = new FileInfo(path).Length; } catch { }
             r.Sub.Text = $"✓ 收到 · {PhoneShare.FormatSize(size)} · {DateTime.Now:HH:mm}";
             r.Sub.Foreground = Accent;
-            r.SetActions(MiniChip("", "開啟", () => Shell(path)), MiniChip("", "位置", () => Shell("explorer.exe", $"/select,\"{path}\"")));
+            r.SetActions(MiniChip("", "開啟", () => Shell.Open(path)), MiniChip("", "位置", () => Shell.Reveal(path)));
         }
 
         public void AddReceivedText(string text)
@@ -334,12 +334,6 @@ namespace IslandBar
                 r.Sub.Text = $"✓ 手機已下載 · {PhoneShare.FormatSize(o.Size)} · {DateTime.Now:HH:mm}";
                 r.Sub.Foreground = Accent;
             }
-        }
-
-        private static void Shell(string file, string args = null)
-        {
-            try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(file, args ?? "") { UseShellExecute = true }); }
-            catch (Exception ex) { Log.Write("PhoneShare: 開啟失敗 " + ex.Message); }
         }
 
         private void UpdateEmpty() => _empty.Visibility = _rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;

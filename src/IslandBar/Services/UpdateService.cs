@@ -242,7 +242,7 @@ namespace IslandBar.Services
                 $"$p = Start-Process msiexec.exe -ArgumentList '/i \"{Ps(msiPath)}\" /passive /norestart /l*v \"{Ps(InstallLogPath)}\"' -Wait -PassThru; " +
                 $"if ($p.ExitCode -ne 0 -and $p.ExitCode -ne 3010) {{ Start-Sleep -Seconds 1; Start-Process '{Ps(exe)}' -ArgumentList '--update-failed', $p.ExitCode }}";
             Log.Write("Update: run installer " + msiPath);
-            Process.Start(new ProcessStartInfo("powershell.exe",
+            using var p = Process.Start(new ProcessStartInfo("powershell.exe",
                 "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -Command \"" + script.Replace("\"", "\\\"") + "\"")
             {
                 UseShellExecute = false,
@@ -314,9 +314,6 @@ namespace IslandBar.Services
             return dirs.Select(d => d.TrimEnd('\\', '/')).FirstOrDefault(d => d.StartsWith(root, StringComparison.OrdinalIgnoreCase));
         }
 
-        public static void OpenReleasesPage(string url = null)
-        {
-            try { Process.Start(new ProcessStartInfo(url ?? ReleasesPage) { UseShellExecute = true }); } catch { }
-        }
+        public static void OpenReleasesPage(string url = null) => Shell.Open(url ?? ReleasesPage);
     }
 }

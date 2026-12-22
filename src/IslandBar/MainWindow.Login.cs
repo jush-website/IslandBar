@@ -71,14 +71,7 @@ namespace IslandBar
             if (cli == null)
             {
                 ShowNotice($"找不到 {name}，請先安裝 {name}", TimeSpan.FromSeconds(5));
-                try
-                {
-                    string url = action == "claude-login"
-                        ? "https://docs.claude.com/en/docs/claude-code/setup"
-                        : "https://developers.openai.com/codex/cli";
-                    Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
-                }
-                catch { }
+                Shell.Open(action == "claude-login" ? "https://docs.claude.com/en/docs/claude-code/setup" : "https://developers.openai.com/codex/cli");
                 return;
             }
 
@@ -94,7 +87,7 @@ namespace IslandBar
                 {
                     UseShellExecute = true
                 };
-                var proc = Process.Start(psi);
+                var proc = await Task.Run(() => Process.Start(psi));
                 Log.Write($"Login started: {name} ({cli} {args})");
                 ShowNotice($"已開啟 {name} 登入視窗，請在瀏覽器完成登入", TimeSpan.FromSeconds(5));
                 if (proc != null)

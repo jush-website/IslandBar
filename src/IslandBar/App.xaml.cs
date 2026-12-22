@@ -503,15 +503,7 @@ namespace IslandBar
             {
                 string target = p;
                 var item = new Forms.ToolStripMenuItem(System.IO.Path.GetFileName(target.TrimEnd('\\')) + "    " + System.IO.Path.GetDirectoryName(target));
-                item.Click += (s, e) =>
-                {
-                    try
-                    {
-                        // 在檔案總管中選取
-                        Process.Start(new ProcessStartInfo("explorer.exe", "/select,\"" + target + "\"") { UseShellExecute = true });
-                    }
-                    catch { }
-                };
+                item.Click += (s, e) => Shell.Reveal(target);   // 在檔案總管中選取
                 _recentItem.DropDownItems.Add(item);
             }
             _recentItem.Enabled = _recent.Count > 0;

@@ -241,32 +241,38 @@ namespace IslandBar
             await Task.Delay(800);
             var c = Island.PointToScreen(new Point(Island.ActualWidth / 2, Island.ActualHeight / 2));
             int cx = (int)c.X, cy = (int)c.Y;
-            SetCursorPos(cx, cy + 500);
-            await Task.Delay(400);
-            sb.AppendLine($"away: mode={_mode} clickThrough={_clickThroughOn} (expect Compact, True)");
+            // 「離很遠」的地方：動態島在哪一側就去另一側（以前固定往下 500，動態島靠左下角時那裡還是在動態島上）
+            var screen = System.Windows.Forms.Screen.FromPoint(new System.Drawing.Point(cx, cy)).Bounds;
+            int ax = cx < screen.Left + screen.Width / 2 ? screen.Right - 60 : screen.Left + 60;
+            int ay = cy < screen.Top + screen.Height / 2 ? screen.Bottom - 140 : screen.Top + 60;
+            void Check(string what, bool ok) => sb.AppendLine($"{(ok ? "✓" : "✗")} {what}　mode={_mode} clickThrough={_clickThroughOn}");
+            sb.AppendLine($"island {cx},{cy} shown={IslandShown} away {ax},{ay}");
+            SetCursorPos(ax, ay);
+            await Task.Delay(500);
+            Check("離開時點得到底下", _mode == IslandMode.Compact && _clickThroughOn);
             for (int x = cx - 300; x <= cx + 300; x += 70) { SetCursorPos(x, cy); await Task.Delay(12); }
-            SetCursorPos(cx + 400, cy + 500);
+            SetCursorPos(ax, ay);
             await Task.Delay(700);
-            sb.AppendLine($"after quick swipe: mode={_mode} (expect Compact)");
+            Check("快速劃過不展開", _mode == IslandMode.Compact);
             SetCursorPos(cx, cy);
             await Task.Delay(1000);
-            sb.AppendLine($"after parking 1s: mode={_mode} clickThrough={_clickThroughOn} (expect Expanded, False)");
-            SetCursorPos(cx, cy + 500);
-            await Task.Delay(60);
-            mouse_event(0x0002, 0, 0, 0, UIntPtr.Zero); await Task.Delay(30); mouse_event(0x0004, 0, 0, 0, UIntPtr.Zero);
-            await Task.Delay(200);
-            sb.AppendLine($"outside click: mode={_mode} (expect Compact)");
-            await Task.Delay(400);
-            sb.AppendLine($"away again: clickThrough={_clickThroughOn} (expect True)");
+            Check("停住就展開", _mode == IslandMode.Expanded && !_clickThroughOn);
+            SetCursorPos(ax, ay);
+            await Task.Delay(100);
+            mouse_event(0x0002, 0, 0, 0, UIntPtr.Zero); await Task.Delay(60); mouse_event(0x0004, 0, 0, 0, UIntPtr.Zero);
+            await Task.Delay(300);
+            Check("點旁邊就收起", _mode == IslandMode.Compact);
+            await Task.Delay(500);
+            Check("收起後又點得到底下", _clickThroughOn);
             if (FabBar.Visibility == Visibility.Visible && ChatFab.ActualWidth > 0)
             {
                 var f = ChatFab.PointToScreen(new Point(ChatFab.ActualWidth / 2, ChatFab.ActualHeight / 2));
                 SetCursorPos((int)f.X, (int)f.Y);
                 await Task.Delay(150);
-                sb.AppendLine($"on chat button 0.15s: clickThrough={_clickThroughOn} (expect False)");
+                Check("移到對話鈕上馬上可以按", !_clickThroughOn);
                 await Task.Delay(1000);
-                sb.AppendLine($"on chat button 1.15s: mode={_mode} (expect Compact)");
-                SetCursorPos(cx, cy + 500);
+                Check("停在對話鈕上不會展開", _mode == IslandMode.Compact);
+                SetCursorPos(ax, ay);
             }
             else sb.AppendLine("chat button not visible, skipped");
             return sb.ToString();

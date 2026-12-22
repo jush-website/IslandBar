@@ -209,8 +209,8 @@ namespace IslandBar
             // 音量
             _audio.VolumeChanged += (vol, muted) => Dispatcher.BeginInvoke(new Action(() => OnVolumeChanged(vol, muted, true)));
             Log.Write($"IslandBar v{UpdateService.CurrentVersion} started (installed={UpdateService.IsInstalled})");
+            _audio.Refreshed += () => Dispatcher.BeginInvoke(new Action(() => OnVolumeChanged(_audio.Volume, _audio.Muted, false)));
             _audio.Init();
-            OnVolumeChanged(_audio.Volume, _audio.Muted, false);
 
             // 媒體
             _media.Changed += info => Dispatcher.BeginInvoke(new Action(() => OnMediaChanged(info)));
@@ -631,6 +631,7 @@ namespace IslandBar
             {
                 // 展開時同步一次最新資料
                 OnVolumeChanged(_audio.Volume, _audio.Muted, false);
+                _audio.RefreshSoon();
                 UpdateStatsUi();
                 UpdateMediaProgress();
             }
@@ -1477,7 +1478,7 @@ namespace IslandBar
                 {
                     var it = _shownItems[i];
                     var (dot, wasAlert) = set[i];
-                    var color = LevelColor(it.Percent);
+                    var color = Level(it.Percent, DotContrast);
                     if (!(dot.Fill is SolidColorBrush b) || b.Color != color) dot.Fill = new SolidColorBrush(color);
                     string tip = $"{it.Label}  {it.Text}" + (string.IsNullOrEmpty(it.Tip) ? "" : "\n" + it.Tip);
                     if (!Equals(dot.ToolTip, tip)) dot.ToolTip = tip;
@@ -1585,7 +1586,7 @@ namespace IslandBar
                         });
                         Grid.SetColumn(bar, 1);
                         row.Children.Add(bar);
-                        var val = new TextBlock { Text = it.Text, FontSize = 10.5, FontWeight = FontWeights.SemiBold, Foreground = new SolidColorBrush(color), HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
+                        var val = new TextBlock { Text = it.Text, FontSize = 10.5, FontWeight = FontWeights.SemiBold, Foreground = Frz(Level(it.Percent, UiTheme.TextContrast)), HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
                         Grid.SetColumn(val, 2);
                         row.Children.Add(val);
                         box.Children.Add(row);
@@ -1743,7 +1744,7 @@ namespace IslandBar
 
                 var val = new TextBlock
                 {
-                    Text = it.Text, FontSize = 12, FontWeight = FontWeights.SemiBold, Foreground = new SolidColorBrush(color),
+                    Text = it.Text, FontSize = 12, FontWeight = FontWeights.SemiBold, Foreground = Frz(Level(it.Percent, UiTheme.TextContrast)),
                     HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center
                 };
                 Grid.SetColumn(val, 2);
@@ -1945,10 +1946,7 @@ namespace IslandBar
             UpdateDarkModeTile();
         }
 
-        private static void Launch(string target)
-        {
-            try { Process.Start(new ProcessStartInfo(target) { UseShellExecute = true }); } catch { }
-        }
+        private static void Launch(string target) => Shell.Open(target);
 
         private void Wifi_Click(object sender, RoutedEventArgs e) => Launch("ms-settings:network-wifi");
         private void Bluetooth_Click(object sender, RoutedEventArgs e) => Launch("ms-settings:bluetooth");

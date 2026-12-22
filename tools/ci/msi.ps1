@@ -6,9 +6,9 @@ $t = $env:RUNNER_TEMP
 gh release download v1.16.65 --repo $env:GITHUB_REPOSITORY --pattern '*.msi' --dir $t --clobber
 $old = Join-Path $t 'IslandBar-Setup-1.16.65.msi'
 
-& dotnet @common '-p:PublishSingleFile=false' '-p:Version=1.16.66' -o "$t\files" 2>&1 | Out-File msi-publish.log -Encoding utf8
 foreach ($v in '1.16.66', '1.16.67') {
-    & dotnet build installer/IslandBar.Installer.wixproj -c Release "-p:ProductVersion=$v" "-p:PublishDir=$t\files\" -o "$t\msi$v" 2>&1 | Out-File "msi-$v.log" -Encoding utf8
+    & dotnet @common '-p:PublishSingleFile=false' "-p:Version=$v" -o "$t\files$v" 2>&1 | Out-File "msi-publish-$v.log" -Encoding utf8
+    & dotnet build installer/IslandBar.Installer.wixproj -c Release "-p:ProductVersion=$v" "-p:PublishDir=$t\files$v\" -o "$t\msi$v" 2>&1 | Out-File "msi-$v.log" -Encoding utf8
     $m = Get-ChildItem "$t\msi$v" -Filter *.msi -ErrorAction SilentlyContinue | Select-Object -First 1
     if (-not $m) { Out "做安裝檔失敗 $v"; Out ((Select-String "msi-$v.log" -Pattern 'error' | Select-Object -First 12 | ForEach-Object { $_.Line.Trim() }) -join "`n"); return }
     Copy-Item $m.FullName "$t\IslandBar-Setup-$v.msi"
@@ -19,17 +19,20 @@ function Msi([string]$verb, [string]$file, [string]$log) {
     $sw = [Diagnostics.Stopwatch]::StartNew()
     $p = Start-Process msiexec.exe -ArgumentList "$verb `"$file`" /passive /norestart /l*v `"$t\$log`"" -PassThru
     if (-not $p.WaitForExit(240000)) { Out "  逾時（$log）"; return }
-    '  結束代碼 {0}，花 {1:0.0} 秒' -f $p.ExitCode, $sw.Elapsed.TotalSeconds
+    $done = Select-String -Path "$t\$log" -Pattern 'Installation success or error status|Removal success or error status|Configuration success' | Select-Object -Last 1 | ForEach-Object { ($_.Line -replace '^.*?(Product)', '$1').Trim() }
+    '  結束代碼 {0}，花 {1:0.0} 秒｜{2}' -f $p.ExitCode, $sw.Elapsed.TotalSeconds, $done
 }
 function State([string]$when) {
     $ps = @(Get-Process IslandBar -ErrorAction SilentlyContinue)
     $files = @(Get-ChildItem $dir -Recurse -File -ErrorAction SilentlyContinue)
-    $arp = @(Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' -ErrorAction SilentlyContinue | Where-Object DisplayName -eq 'IslandBar' | ForEach-Object DisplayVersion)
+    $arp = @('HKCU:\Software', 'HKLM:\Software', 'HKLM:\Software\WOW6432Node' | ForEach-Object { Get-ChildItem "$_\Microsoft\Windows\CurrentVersion\Uninstall" -ErrorAction SilentlyContinue } |
+        ForEach-Object { if ($_.GetValue('DisplayName') -eq 'IslandBar') { $_.GetValue('DisplayVersion') } })
     $run = (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -ErrorAction SilentlyContinue).IslandBar
     $lnk = Test-Path (Join-Path ([Environment]::GetFolderPath('Programs')) 'IslandBar.lnk')
     Out ("[$when] 執行中 {0} 個（{1}）；安裝資料夾 {2} 個檔 {3:0} MB；新增移除程式：{4}；開機啟動：{5}；捷徑：{6}" -f $ps.Count, (($ps | ForEach-Object { $_.Path + ' ' + $_.MainModule.FileVersionInfo.ProductVersion.Split('+')[0] }) -join '、'), $files.Count, (($files | Measure-Object Length -Sum).Sum / 1MB), ($arp -join '、'), $run, $lnk)
     $l = Get-Content (Join-Path $global:DataDir 'log.txt') -Encoding utf8 -ErrorAction SilentlyContinue | Select-String 'started \(installed|FATAL|清掉舊版|WindowsInstaller' | Select-Object -Last 2 | ForEach-Object Line
     Out ('    log: ' + ($l -join ' | '))
+    foreach ($q in $ps) { try { Out ('    ' + $q.Id + ' ' + (Get-CimInstance Win32_Process -Filter "ProcessId=$($q.Id)").CommandLine) } catch { } }
 }
 Stop-App
 New-Settings @{}

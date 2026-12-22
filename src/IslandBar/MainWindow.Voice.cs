@@ -218,10 +218,7 @@ namespace IslandBar
                 SettingsPageRequested?.Invoke("assistant", "語音辨識");
             }
             else if (action != null && action.StartsWith("ms-settings:"))
-            {
-                try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(action) { UseShellExecute = true }); }
-                catch (Exception ex) { Log.Error("Voice.OpenSettings", ex); }
-            }
+                Shell.Open(action);
             else if (action != null) SettingsPageRequested?.Invoke(action, null);
             else AssistantWindowRequested?.Invoke();
         }

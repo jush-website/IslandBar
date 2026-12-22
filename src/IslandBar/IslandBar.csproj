@@ -19,6 +19,8 @@
     <Description>Dynamic Island for Windows</Description>
     <!-- 介面只有中文：不用帶其他 12 種語言的元件訊息 -->
     <SatelliteResourceLanguages>zh-Hant</SatelliteResourceLanguages>
+    <!-- 執行中一直收集「哪段程式最常用」再重新最佳化：大型伺服器才划算，常駐小工具只會多花 CPU（實測剛啟動的幾分鐘少約 4 成） -->
+    <TieredPGO>false</TieredPGO>
   </PropertyGroup>
 
   <ItemGroup>

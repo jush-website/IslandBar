@@ -57,9 +57,7 @@ namespace IslandBar
         /// <summary>開啟會議連結（用預設瀏覽器／會議 App）</summary>
         public static void JoinMeeting(string url)
         {
-            if (string.IsNullOrEmpty(url)) return;
-            try { Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }); }
-            catch (Exception ex) { Log.Error("JoinMeeting", ex); }
+            Shell.Open(url);
         }
 
         /// <summary>行程提醒：有會議連結就讓提示可以點、點了就加入</summary>

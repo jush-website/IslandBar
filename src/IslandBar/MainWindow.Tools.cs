@@ -158,11 +158,7 @@ namespace IslandBar
             ShowHud(GText, null, null, "已存檔：" + Path.GetFileName(dlg.FileName), TimeSpan.FromSeconds(3));
         }
 
-        private static void OpenUrl(string url)
-        {
-            try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true }); }
-            catch (Exception ex) { Log.Error("OpenUrl", ex); }
-        }
+        private static void OpenUrl(string url) => Shell.Open(url);
 
         /// <summary>把一段文字丟給「畫面翻譯」的同一套 AI 翻譯（結果顯示在摘要小卡）</summary>
         public async Task TranslateTextAsync(string text)

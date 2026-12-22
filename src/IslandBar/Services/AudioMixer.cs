@@ -21,16 +21,26 @@ namespace IslandBar.Services
         public bool System { get; set; }
         internal List<AudioSessionControl> Sessions { get; } = new List<AudioSessionControl>();
 
-        public float Volume
+        // 畫面看的是讀清單時記下來的值；要改就在背景改（音訊服務停住時不會拖住畫面）
+        private float _volume;
+        private bool _muted;
+        private readonly LatestOnly<float> _setVolume;
+        private readonly LatestOnly<bool> _setMuted;
+
+        public AppVolume()
         {
-            get { try { return Sessions.Count > 0 ? Sessions.Max(s => s.SimpleAudioVolume.Volume) : 0; } catch { return 0; } }
-            set { foreach (var s in Sessions) try { s.SimpleAudioVolume.Volume = Math.Clamp(value, 0, 1); } catch { } }
+            _setVolume = new LatestOnly<float>(v => { foreach (var s in Sessions) try { s.SimpleAudioVolume.Volume = v; } catch { } });
+            _setMuted = new LatestOnly<bool>(m => { foreach (var s in Sessions) try { s.SimpleAudioVolume.Mute = m; } catch { } });
         }
 
-        public bool Muted
+        public float Volume { get => _volume; set { _volume = Math.Clamp(value, 0, 1); _setVolume.Set(_volume); } }
+        public bool Muted { get => _muted; set { _muted = value; _setMuted.Set(value); } }
+
+        /// <summary>（背景）讀目前的音量</summary>
+        internal void ReadNow()
         {
-            get { try { return Sessions.Count > 0 && Sessions.All(s => s.SimpleAudioVolume.Mute); } catch { return false; } }
-            set { foreach (var s in Sessions) try { s.SimpleAudioVolume.Mute = value; } catch { } }
+            try { _volume = Sessions.Count > 0 ? Sessions.Max(s => s.SimpleAudioVolume.Volume) : 0; } catch { }
+            try { _muted = Sessions.Count > 0 && Sessions.All(s => s.SimpleAudioVolume.Mute); } catch { }
         }
     }
 
@@ -44,6 +54,7 @@ namespace IslandBar.Services
     /// <summary>
     /// 各程式音量、切換輸出裝置（喇叭／耳機）。概念參考 EarTrumpet（MIT），用 NAudio 的 Core Audio 介面實作；
     /// 切換預設裝置用 Windows 的 IPolicyConfig（EarTrumpet、SoundSwitch 都用這個方法）。
+    /// 這裡的方法都要問音訊服務，只在背景執行緒呼叫。
     /// </summary>
     public static class AudioMixer
     {
@@ -55,9 +66,11 @@ namespace IslandBar.Services
             var list = new List<OutputDevice>();
             try
             {
-                string def = En.HasDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia) ? En.GetDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia).ID : "";
+                string def = "";
+                if (En.HasDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia))
+                    using (var d = En.GetDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia)) def = d.ID;
                 foreach (var d in En.EnumerateAudioEndPoints(DataFlow.Render, DeviceState.Active))
-                    list.Add(new OutputDevice { Id = d.ID, Name = ShortName(d.FriendlyName), IsDefault = d.ID == def });
+                    using (d) list.Add(new OutputDevice { Id = d.ID, Name = ShortName(d.FriendlyName), IsDefault = d.ID == def });
             }
             catch (Exception ex) { Log.Write("Mixer: 讀輸出裝置失敗 " + ex.Message); }
             return list;
@@ -126,6 +139,7 @@ namespace IslandBar.Services
                 }
             }
             catch (Exception ex) { Log.Write("Mixer: 讀程式音量失敗 " + ex.Message); }
+            foreach (var a in byKey.Values) a.ReadNow();
             return byKey.Values.OrderBy(a => a.System).ThenByDescending(a => a.Active).ThenBy(a => a.Name, StringComparer.CurrentCulture).ToList();
         }
 
