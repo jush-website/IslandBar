@@ -954,7 +954,7 @@ namespace IslandBar
                 {
                     var b = new Border { CornerRadius = new CornerRadius(7), Padding = new Thickness(7, 3, 7, 3), Margin = new Thickness(0, 0, 0, 3), Cursor = Cursors.Hand, ToolTip = "點一下再複製" };
                     b.SetResourceReference(Border.BackgroundProperty, "Ink14");
-                    b.Child = c.Image != null ? Txt($"圖片 {c.Image.PixelWidth}×{c.Image.PixelHeight}", 10.5, "InkFF") : Txt(c.Text.Replace("\r", "").Replace("\n", " ⏎ ").Trim(), 10.5, "InkFF");
+                    b.Child = c.Png != null ? Txt($"圖片 {c.W}×{c.H}", 10.5, "InkFF") : Txt(c.Text.Replace("\r", "").Replace("\n", " ⏎ ").Trim(), 10.5, "InkFF");
                     var entry = c;
                     b.MouseLeftButtonUp += (s, e) => { e.Handled = true; _ = UseClipAsync(entry, false); };
                     list.Children.Add(b);

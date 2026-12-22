@@ -26,7 +26,7 @@ namespace IslandBar
         public string HideHotkeyStatus { get; private set; } = "";
         public string ExpandHotkeyStatus { get; private set; } = "";
         private const int VK_LBUTTON = 0x01, VK_RBUTTON = 0x02, VK_CONTROL = 0x11;
-        private static bool KeyDown(int vk) => (GetAsyncKeyState(vk) & 0x8000) != 0;
+        private static bool Pressed(int vk) => (GetAsyncKeyState(vk) & 0x8000) != 0;
 
         private readonly DispatcherTimer _intentTimer = new DispatcherTimer(DispatcherPriority.Input) { Interval = TimeSpan.FromMilliseconds(50) };
         private bool _clickThroughOn;
@@ -68,7 +68,7 @@ namespace IslandBar
                 _dwellMs = 0;
                 _lastCursorAt = DateTime.UtcNow;
                 if (NativeMethods.GetCursorPos(out var p)) _lastCursor = new Point(p.X, p.Y);
-                _mouseWasDown = KeyDown(VK_LBUTTON) || KeyDown(VK_RBUTTON);
+                _mouseWasDown = Pressed(VK_LBUTTON) || Pressed(VK_RBUTTON);
                 _wasInside = false;
                 _intentTimer.Interval = TimeSpan.FromMilliseconds(IntentNearMs);
                 _intentTimer.Start();
@@ -122,7 +122,7 @@ namespace IslandBar
             double speed = (screen - _lastCursor).Length / dt;   // 實體像素／毫秒
             _lastCursor = screen;
             _lastCursorAt = now;
-            bool lDown = KeyDown(VK_LBUTTON);
+            bool lDown = Pressed(VK_LBUTTON);
             bool hidden = _userHidden || _fullscreenHidden;
 
             UpdateMaximizedFade(inside || overFab);
@@ -144,7 +144,7 @@ namespace IslandBar
             if (!allowThrough || overFab) interactive = true;
             else if (!inside) interactive = false;
             else if (!_clickThroughOn) interactive = true;   // 已經變成可以點了，離開前都維持
-            else interactive = KeyDown(VK_CONTROL)                                     // 按住 Ctrl
+            else interactive = Pressed(VK_CONTROL)                                     // 按住 Ctrl
                              || _dwellMs >= Math.Min(_settings.ExpandDelayMs, 300)     // 停一下
                              || (lDown && !_pressInside);                              // 從外面拖東西進來（拖檔案到動態島）
             SetClickThrough(!interactive);
@@ -162,11 +162,11 @@ namespace IslandBar
             if (_settings.CollapseOnOutsideClick && _mode == IslandMode.Expanded && !_reminderDialogOpen
                 && (now - _expandedAt).TotalMilliseconds > 250)
             {
-                bool down = lDown || KeyDown(VK_RBUTTON);
+                bool down = lDown || Pressed(VK_RBUTTON);
                 if (down && !_mouseWasDown && !inside && !overFab && !OwnPopupOpen()) { _collapseDelay.Stop(); SetMode(IslandMode.Compact); }
             }
 
-            _mouseWasDown = lDown || KeyDown(VK_RBUTTON);
+            _mouseWasDown = lDown || Pressed(VK_RBUTTON);
             _wasInside = inside;
         }
 

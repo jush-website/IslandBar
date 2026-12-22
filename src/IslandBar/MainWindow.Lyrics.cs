@@ -45,7 +45,7 @@ namespace IslandBar
                     {
                         await System.Threading.Tasks.Task.Delay(600, cts.Token);   // 換歌時常常連續通知好幾次：等一下再查
                         var lines = await LyricsService.GetAsync(title, artist, dur, cts.Token);
-                        Dispatcher.BeginInvoke(new Action(() =>
+                        _ = Dispatcher.BeginInvoke(new Action(() =>
                         {
                             if (cts.IsCancellationRequested || _lyricsKey != key) return;
                             _lyrics = lines;
