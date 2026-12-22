@@ -1,0 +1,30 @@
+2026-12-22 21:28:11.667  IslandBar v1.16.66 started (installed=False)
+2026-12-22 21:28:11.673  [ERROR] Audio.GetDefaultAudioEndpoint（找不到預設播放裝置？）: COMException: Element not found. (0x80070490)
+2026-12-22 21:28:11.723  Media session: (none)
+2026-12-22 21:28:11.759  PushToTalk: 說話鍵 右 Ctrl 待命
+2026-12-22 21:28:11.831  Downloads: watching C:\Users\runneradmin\Downloads
+2026-12-22 21:28:11.989  Windows 定位不可用：Denied
+2026-12-22 21:28:12.001  Energy: CPU「AMD EPYC 9V45 96-Core Processor」估 0 W；Power Meter 沒有；Energy Meter 沒有
+2026-12-22 21:28:12.024  Antigravity: 沒有找到執行中的 Antigravity 背景服務（language_server）
+2026-12-22 21:28:12.035  Voice: 找到 163 個應用程式
+2026-12-22 21:28:12.124  Energy: 偵測到 cpu「AMD EPYC 9V45 96-Core Processor」11.8W、monitor「HyperVMonitor」20W、disk「Microsoft NVMe Direct Disk v2」3W、disk「Virtual_Disk NVME Premium」3W、ram「2 條 記憶體（共 16 GB）」6W、board「主機板、晶片組、風扇、USB」14W（桌機，機殼類型 3）
+2026-12-22 21:28:12.303  天氣位置：圣安东尼奥（網路位置）
+2026-12-22 21:28:14.781  Logitech: 介面 0 組 [] → 沒有讀到電量
+2026-12-22 21:28:14.808  DeviceBattery: 沒有裝置
+2026-12-22 21:28:21.924  [ERROR] Weather: HttpRequestException: The SSL connection could not be established, see inner exception.
+2026-12-22 21:28:23.356  Convert 已擷取文字：第 1 個失敗 InvalidOperationException: 這份 PDF 沒有文字層（可能是掃描檔），請改用第 1 頁的「識字 OCR」
+2026-12-22 21:28:23.357  Convert 已擷取文字：第 2 個失敗 InvalidOperationException: 這份 PDF 沒有文字層（可能是掃描檔），請改用第 1 頁的「識字 OCR」
+2026-12-22 21:28:23.891  Convert 已轉成 PNG：第 2 個失敗 InvalidOperationException: 無法開啟 PDF（可能有密碼保護）：0x80048014
+2026-12-22 21:28:24.002  Convert 已轉成 JPG：第 2 個失敗 InvalidOperationException: 無法開啟 PDF（可能有密碼保護）：0x80048014
+2026-12-22 21:28:24.180  Convert 已轉成長圖：第 2 個失敗 InvalidOperationException: 無法開啟 PDF（可能有密碼保護）：0x80048014
+2026-12-22 21:28:24.278  Convert 已擷取文字：第 1 個失敗 InvalidOperationException: 這份 PDF 沒有文字層（可能是掃描檔），請改用第 1 頁的「識字 OCR」
+2026-12-22 21:28:24.279  Convert 已擷取文字：第 2 個失敗 PdfDocumentFormatException: Could not find the version header comment at the start of the document.
+2026-12-22 21:28:24.280  Convert 已擷取文字：第 3 個失敗 InvalidOperationException: 這份 PDF 沒有文字層（可能是掃描檔），請改用第 1 頁的「識字 OCR」
+2026-12-22 21:28:24.370  Convert 已辨識：第 2 個失敗 InvalidOperationException: 無法開啟 PDF（可能有密碼保護）：0x80048014
+2026-12-22 21:28:24.461  Convert 已拆頁：第 2 個失敗 InvalidOperationException: 打不開「壞檔.pdf」（檔案壞了或有密碼保護）
+2026-12-22 21:28:24.464  Convert 已旋轉 90°：第 2 個失敗 InvalidOperationException: 打不開「壞檔.pdf」（檔案壞了或有密碼保護）
+2026-12-22 21:28:24.523  Convert 已壓縮：第 2 個失敗 InvalidOperationException: 無法開啟 PDF（可能有密碼保護）：0x80048014
+2026-12-22 21:28:24.638  Convert 已轉黑白：第 2 個失敗 InvalidOperationException: 無法開啟 PDF（可能有密碼保護）：0x80048014
+2026-12-22 21:28:24.700  Convert 已移除作者等資訊：第 2 個失敗 InvalidOperationException: 打不開「壞檔.pdf」（檔案壞了或有密碼保護）
+2026-12-22 21:29:56.346  TaskbarStrip: x=6 y=720 w=217 h=48 uia dpi=96 bar=0-1024 icons=287-732 tray=790 widgets=0
+2026-12-22 21:30:05.940  [ERROR] Weather: HttpRequestException: The SSL connection could not be established, see inner exception.
