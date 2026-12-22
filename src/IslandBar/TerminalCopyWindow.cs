@@ -200,7 +200,7 @@ namespace IslandBar
             _checked.Clear();
             _limit = MaxFirst;
             Render();
-            if (_rows.Count == 0)
+            if (_blocks.Count == 0)
                 _list.Children.Add(new TextBlock { Text = "終端機裡沒有讀到文字。", Foreground = DarkUi.Dim, Margin = new Thickness(4, 20, 0, 0) });
             int cmds = _blocks.Count(b => !b.IsPreamble && !b.IsCurrent);
             _status.Text = cmds > 0 ? $"{cmds} 個指令・點區塊勾選，Shift＋點選一段，Ctrl＋A 全選" + (_older > 0 ? "（只含有顯示的）" : "") : "沒有找到提示字元，整段當成一塊；也可以切到「全文」自由框選";
