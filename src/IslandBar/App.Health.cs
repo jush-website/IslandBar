@@ -55,7 +55,7 @@ namespace IslandBar
             Out("== 記憶體（每一輪之後的私有 MB；一直長＝漏）");
             async Task Run(string name, int rounds, int per, Func<int, Task> work)
             {
-                await work(0);
+                for (int i = 0; i < Math.Min(300, per); i++) await work(i);   // 先熱身，只看之後有沒有繼續長
                 await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
                 double first = PrivateMb();
                 var line = new StringBuilder($"{name}: {first:0.0}");
@@ -73,8 +73,8 @@ namespace IslandBar
             }
 
             await Run("空轉", 4, 5, _ => Task.Delay(300));
-            await Run("量工作列（舊：逐個讀）", 5, 200, _ => Task.Run(() => { TaskbarStrip.MeasureTaskbar("left", 0, cached: false); }));
-            await Run("量工作列（新：一次讀完）", 5, 200, _ => Task.Run(() => { TaskbarStrip.MeasureTaskbar("left", 0); }));
+            await Run("量工作列（舊：逐個讀）", 6, 1500, _ => Task.Run(() => { TaskbarStrip.MeasureTaskbar("left", 0, cached: false); }));
+            await Run("量工作列（新：一次讀完）", 6, 1500, _ => Task.Run(() => { TaskbarStrip.MeasureTaskbar("left", 0); }));
             await Run("工作列指紋", 5, 400, _ => { TaskbarStrip.TaskbarFingerprint(); return Task.CompletedTask; });
             _settings.IslandPlacement = "taskbar";
             _window.ApplySettings(_settings);
@@ -82,7 +82,7 @@ namespace IslandBar
             var strip = _window.TaskbarStripWindow;
             if (strip != null)
             {
-                await Run("工作列重排", 5, 200, async i =>
+                await Run("工作列重排", 6, 1500, async i =>
                 {
                     strip.DebugLayout(400 + i % 7);
                     await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);

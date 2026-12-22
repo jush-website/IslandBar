@@ -60,7 +60,7 @@ jobs:
         run: |
           $shots = (Resolve-Path shots).Path
           $p = Start-Process -FilePath publish\IslandBar.exe -ArgumentList '--health-test', $shots -PassThru
-          if (-not $p.WaitForExit(900000)) { Stop-Process $p -Force; 'timeout' | Out-File shots\health-timeout.txt }
+          if (-not $p.WaitForExit(1500000)) { Stop-Process $p -Force; 'timeout' | Out-File shots\health-timeout.txt }
           Copy-Item (Join-Path $env:APPDATA 'IslandBar\log.txt') shots\health-log.txt -ErrorAction SilentlyContinue
           Get-Content shots\health.txt -ErrorAction SilentlyContinue
 
