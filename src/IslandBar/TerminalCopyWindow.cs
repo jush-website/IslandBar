@@ -536,5 +536,9 @@ namespace IslandBar
             cb.Unchecked += (s, e) => changed(false);
             return cb;
         }
+
+        /// <summary>自動測試</summary>
+        internal void DebugSearch(string q) => _search.Text = q;
+        internal string DebugRows => $"畫了 {_rows.Count} 塊、看得到 {_rows.Count(r => r.row.Visibility == Visibility.Visible)} 塊、還沒畫 {_older} 塊";
     }
 }

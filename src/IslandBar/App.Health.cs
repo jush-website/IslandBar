@@ -34,6 +34,7 @@ namespace IslandBar
                 await Task.Delay(8000);
                 try { await HealthConvert(Out); } catch (Exception ex) { Out("convert ERROR " + ex); }
                 try { await HealthTerminal(Out); } catch (Exception ex) { Out("terminal ERROR " + ex); }
+                try { await HealthSmallScreen(Out); } catch (Exception ex) { Out("small ERROR " + ex); }
                 try { await HealthMemory(Out); } catch (Exception ex) { Out("memory ERROR " + ex); }
                 Out("== done");
             }
@@ -73,8 +74,8 @@ namespace IslandBar
             }
 
             await Run("空轉", 4, 5, _ => Task.Delay(300));
-            await Run("量工作列（舊：逐個讀）", 6, 1500, _ => Task.Run(() => { TaskbarStrip.MeasureTaskbar("left", 0, cached: false); }));
-            await Run("量工作列（新：一次讀完）", 6, 1500, _ => Task.Run(() => { TaskbarStrip.MeasureTaskbar("left", 0); }));
+            await Run("量工作列（舊：逐個讀）", 4, 600, _ => Task.Run(() => { TaskbarStrip.MeasureTaskbar("left", 0, cached: false); }));
+            await Run("量工作列（新：一次讀完）", 4, 600, _ => Task.Run(() => { TaskbarStrip.MeasureTaskbar("left", 0); }));
             await Run("工作列指紋", 5, 400, _ => { TaskbarStrip.TaskbarFingerprint(); return Task.CompletedTask; });
             _settings.IslandPlacement = "taskbar";
             _window.ApplySettings(_settings);
@@ -82,7 +83,7 @@ namespace IslandBar
             var strip = _window.TaskbarStripWindow;
             if (strip != null)
             {
-                await Run("工作列重排", 6, 1500, async i =>
+                await Run("工作列重排", 3, 400, async i =>
                 {
                     strip.DebugLayout(400 + i % 7);
                     await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
@@ -103,12 +104,43 @@ namespace IslandBar
                 sb.Append("PS C:\\Users\\me> git log --stat ").Append(i).Append('\n');
                 for (int j = 0; j < 12; j++) sb.Append("  src/IslandBar/File").Append(j).Append(".cs | 12 ++++++------ some output\n");
             }
+            // 先開一個小的：第一次開視窗本來就比較慢，不算在裡面
+            var warm = Stopwatch.StartNew();
+            var w0 = new TerminalCopyWindow(new TerminalText.Result { App = "測試", Text = "PS C:\\> dir\nhi\nPS C:\\> " }, (h, t) => Task.FromResult(true));
+            w0.Show();
+            await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+            Out($"很短的內容（第一次開）：{warm.ElapsedMilliseconds} ms");
+            w0.Close();
+            warm.Restart();
+            var blocks = TerminalText.Split(sb.ToString());
+            Out($"切區塊：{warm.ElapsedMilliseconds} ms，{blocks.Count} 塊");
             var sw = Stopwatch.StartNew();
             var w = new TerminalCopyWindow(new TerminalText.Result { App = "測試", Text = sb.ToString() }, (h, t) => Task.FromResult(true));
             w.Show();
             await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
             Out($"{sb.Length} 字、1500 個指令：{sw.ElapsedMilliseconds} ms 畫好");
+            sw.Restart();
+            w.DebugSearch("--stat 3");
+            await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+            Out($"搜尋最舊的內容：{sw.ElapsedMilliseconds} ms，{w.DebugRows}");
             w.Close();
+        }
+
+        /// <summary>面板比螢幕大（手機遠端桌面）：以前算位置會當掉</summary>
+        private async Task HealthSmallScreen(Action<string> Out)
+        {
+            Out("== 螢幕比面板小");
+            double scale = _settings.Scale; var edge = _settings.AlongEdge; var pos = _settings.Position;
+            try
+            {
+                foreach (var p in Enum.GetValues<IslandPosition>())
+                {
+                    _settings.Scale = 2; _settings.AlongEdge = 0.5; _settings.Position = p;
+                    try { _window.ApplySettings(_settings); await Task.Delay(300); Out($"{p}: ✓ left={_window.Left:0} top={_window.Top:0}"); }
+                    catch (Exception ex) { Out($"{p}: ✗ {ex.GetType().Name} {ex.Message}"); }
+                }
+            }
+            finally { _settings.Scale = scale; _settings.AlongEdge = edge; _settings.Position = pos; _window.ApplySettings(_settings); }
         }
 
         // ---------------- 檔案轉換 ----------------
@@ -156,6 +188,8 @@ namespace IslandBar
                 File.Copy(pdf.OutputPath, P("文件 a.pdf")); File.Copy(pdf.OutputPath, P("文件 b.pdf"));
                 sets.Add(("PDF 單檔", new List<string> { P("文件 a.pdf") }));
                 sets.Add(("PDF 多檔", new List<string> { P("文件 a.pdf"), P("文件 b.pdf") }));
+                File.WriteAllText(P("壞檔.pdf"), "not a pdf");
+                sets.Add(("PDF 有壞檔", new List<string> { P("文件 a.pdf"), P("壞檔.pdf"), P("文件 b.pdf") }));
             }
             catch (Exception ex) { Out("做不出測試 PDF：" + ex.Message); }
             try
@@ -170,6 +204,8 @@ namespace IslandBar
                 var why = await comp.RenderToFileAsync(outF);
                 Out("測試影片：" + why);
                 sets.Add(("影片 mp4", new List<string> { P("影片.mp4") }));
+                File.Copy(P("影片.mp4"), P("影片 b.mp4"));
+                sets.Add(("影片 多檔", new List<string> { P("影片.mp4"), P("影片 b.mp4") }));
             }
             catch (Exception ex) { Out("做不出測試影片（影片轉換沒測到）：" + ex.GetType().Name + " " + ex.Message.Trim()); }
 

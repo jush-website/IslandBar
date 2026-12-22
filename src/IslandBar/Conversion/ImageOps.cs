@@ -319,7 +319,7 @@ namespace IslandBar.Conversion
                 var img = Load(f);
                 System.Windows.Clipboard.SetImage(img);
             });
-            return Task.FromResult(new ConvertResult { Message = "圖片已複製到剪貼簿" });
+            return Task.FromResult(new ConvertResult { Message = files.Count > 1 ? "已複製第一張圖片（剪貼簿一次只能放一張）" : "圖片已複製到剪貼簿" });
         }
 
         public static async Task<ConvertResult> Ocr(IReadOnlyList<string> files, IProgress<double> progress)

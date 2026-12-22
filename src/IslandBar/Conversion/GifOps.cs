@@ -19,9 +19,11 @@ namespace IslandBar.Conversion
         public const int Fps = 10, MaxWidth = 640;
         public static readonly TimeSpan MaxLength = TimeSpan.FromSeconds(30);
 
-        public static async Task<ConvertResult> ToGif(IReadOnlyList<string> files, IProgress<double> progress)
+        public static Task<ConvertResult> ToGif(IReadOnlyList<string> files, IProgress<double> progress) =>
+            PdfOps.EachFile(files, progress, "已轉成 GIF", "支影片", ToGifOne);
+
+        private static async Task<ConvertResult> ToGifOne(string src, IProgress<double> progress)
         {
-            string src = files[0];
             var comp = new MediaComposition();
             var clip = await MediaClip.CreateFromFileAsync(await StorageFile.GetFileFromPathAsync(src));
             comp.Clips.Add(clip);

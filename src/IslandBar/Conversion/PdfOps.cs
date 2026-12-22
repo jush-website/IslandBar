@@ -98,9 +98,50 @@ namespace IslandBar.Conversion
             return Sta.Run(() => { File.WriteAllBytes(path, ImageOps.Encode(ImageOps.LoadBytes(png), fmt, 90)); return true; });
         }
 
-        public static async Task<ConvertResult> LongImage(IReadOnlyList<string> files, IProgress<double> progress)
+        /// <summary>
+        /// 一次拖好幾個 PDF：每個都做。某一個失敗（加密、壞檔）就跳過繼續，最後說清楚哪幾個沒成功；全部失敗才算失敗。
+        /// </summary>
+        private static Task<ConvertResult> Each(IReadOnlyList<string> files, IProgress<double> progress, string done, Func<string, IProgress<double>, Task<ConvertResult>> one) =>
+            EachFile(Pdfs(files), progress, done, "個 PDF", one);
+
+        internal static async Task<ConvertResult> EachFile(IReadOnlyList<string> pdfs, IProgress<double> progress, string done, string unit, Func<string, IProgress<double>, Task<ConvertResult>> one)
         {
-            string f = Pdfs(files)[0];
+            if (pdfs.Count == 1) return await one(pdfs[0], progress);
+            ConvertResult last = null;
+            Exception firstError = null;
+            var failed = new List<string>();
+            for (int i = 0; i < pdfs.Count; i++)
+            {
+                int at = i;
+                try { last = await one(pdfs[i], new Scaled(progress, at / (double)pdfs.Count, 1.0 / pdfs.Count)); }
+                catch (Exception ex)
+                {
+                    firstError ??= ex;
+                    failed.Add(Path.GetFileName(pdfs[i]));
+                    Log.Write($"Convert {done}：第 {i + 1} 個失敗 {ex.GetType().Name}: {ex.Message}");
+                }
+            }
+            progress?.Report(1);
+            if (last == null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(firstError).Throw();
+            string msg = $"{done} {pdfs.Count - failed.Count} {unit}";
+            if (failed.Count > 0) msg += $"，{failed.Count} 個沒成功：{string.Join("、", failed.Take(3))}{(failed.Count > 3 ? "…" : "")}";
+            return new ConvertResult { OutputPath = last.OutputPath, Message = msg };
+        }
+
+        /// <summary>把單一檔案的進度換算成整批的進度</summary>
+        private sealed class Scaled : IProgress<double>
+        {
+            private readonly IProgress<double> _to;
+            private readonly double _from, _span;
+            public Scaled(IProgress<double> to, double from, double span) { _to = to; _from = from; _span = span; }
+            public void Report(double v) => _to?.Report(_from + Math.Clamp(v, 0, 1) * _span);
+        }
+
+        public static Task<ConvertResult> LongImage(IReadOnlyList<string> files, IProgress<double> progress) =>
+            Each(files, progress, "已轉成長圖", LongImageOne);
+
+        private static async Task<ConvertResult> LongImageOne(string f, IProgress<double> progress)
+        {
             var pages = await RenderPagesAsync(f, 1.5, progress, 0.8);
             string outPath = FileOps.OutputPath(f, "jpg", "_長圖");
             await Sta.Run(() =>
@@ -115,36 +156,26 @@ namespace IslandBar.Conversion
 
         // ---------------- 文字 ----------------
 
-        public static Task<ConvertResult> ToText(IReadOnlyList<string> files, IProgress<double> progress)
-        {
-            return Task.Run(() =>
+        public static Task<ConvertResult> ToText(IReadOnlyList<string> files, IProgress<double> progress) =>
+            Each(files, progress, "已擷取文字", (f, p) => Task.Run(() =>
             {
-                string last = null;
-                var pdfs = Pdfs(files);
-                int chars = 0;
-                for (int fi = 0; fi < pdfs.Count; fi++)
+                var sb = new StringBuilder();
+                using (var doc = UglyToad.PdfPig.PdfDocument.Open(f))
                 {
-                    string f = pdfs[fi];
-                    var sb = new StringBuilder();
-                    using (var doc = UglyToad.PdfPig.PdfDocument.Open(f))
+                    foreach (var page in doc.GetPages())
                     {
-                        foreach (var page in doc.GetPages())
-                        {
-                            sb.AppendLine(PageText(page));
-                            sb.AppendLine();
-                        }
+                        sb.AppendLine(PageText(page));
+                        sb.AppendLine();
                     }
-                    string text = sb.ToString().Trim();
-                    if (text.Length == 0)
-                        throw new InvalidOperationException("這份 PDF 沒有文字層（可能是掃描檔），請改用第 1 頁的「識字 OCR」");
-                    last = FileOps.OutputPath(f, "txt");
-                    File.WriteAllText(last, text, Encoding.UTF8);
-                    chars += text.Length;
-                    progress?.Report((fi + 1.0) / pdfs.Count);
                 }
-                return new ConvertResult { OutputPath = last, Message = $"已擷取文字（{chars} 字）：{Path.GetFileName(last)}" };
-            });
-        }
+                string text = sb.ToString().Trim();
+                if (text.Length == 0)
+                    throw new InvalidOperationException("這份 PDF 沒有文字層（可能是掃描檔），請改用第 1 頁的「識字 OCR」");
+                string outPath = FileOps.OutputPath(f, "txt");
+                File.WriteAllText(outPath, text, Encoding.UTF8);
+                p?.Report(1);
+                return new ConvertResult { OutputPath = outPath, Message = $"已擷取文字（{text.Length} 字）：{Path.GetFileName(outPath)}" };
+            }));
 
         /// <summary>把字依照座標排成一行一行</summary>
         private static string PageText(UglyToad.PdfPig.Content.Page page)
@@ -171,7 +202,16 @@ namespace IslandBar.Conversion
 
         public static async Task<ConvertResult> Ocr(IReadOnlyList<string> files, IProgress<double> progress)
         {
-            string f = Pdfs(files)[0];
+            var all = new List<(string name, string text)>();
+            var r = await Each(files, progress, "已辨識", (f, p) => OcrOne(f, p, all));
+            // 全部的文字一起放進剪貼簿（多個檔案時標上檔名）
+            FileOps.SetClipboardText(all.Count == 1 ? all[0].text : string.Join("\r\n\r\n", all.Select(a => $"##### {a.name}\r\n{a.text}")));
+            if (all.Count > 1) r.Message += "，文字也複製到剪貼簿了";
+            return r;
+        }
+
+        private static async Task<ConvertResult> OcrOne(string f, IProgress<double> progress, List<(string name, string text)> all)
+        {
             var pages = await RenderPagesAsync(f, 2.0, progress, 0.4);
             var sb = new StringBuilder();
             for (int i = 0; i < pages.Count; i++)
@@ -184,7 +224,7 @@ namespace IslandBar.Conversion
             string text = sb.ToString().Trim();
             string outPath = FileOps.OutputPath(f, "txt", "_OCR");
             File.WriteAllText(outPath, text, Encoding.UTF8);
-            FileOps.SetClipboardText(text);
+            all.Add((Path.GetFileName(f), text));
             return new ConvertResult { OutputPath = outPath, Message = $"已辨識 {pages.Count} 頁，文字也複製到剪貼簿了" };
         }
 
@@ -210,11 +250,13 @@ namespace IslandBar.Conversion
             });
         }
 
-        public static Task<ConvertResult> Split(IReadOnlyList<string> files, IProgress<double> progress)
+        public static Task<ConvertResult> Split(IReadOnlyList<string> files, IProgress<double> progress) =>
+            Each(files, progress, "已拆頁", SplitOne);
+
+        private static Task<ConvertResult> SplitOne(string f, IProgress<double> progress)
         {
             return Task.Run(() =>
             {
-                string f = Pdfs(files)[0];
                 using var input = PdfReader.Open(f, PdfDocumentOpenMode.Import);
                 string name = Path.GetFileNameWithoutExtension(f);
                 string folder = FileOps.UniqueFolder(Path.GetDirectoryName(f), name + "_拆頁");
@@ -270,9 +312,11 @@ namespace IslandBar.Conversion
         }
 
         /// <summary>每頁轉成圖片再重組（壓縮 / 黑白），文字會變成不能選取</summary>
-        public static async Task<ConvertResult> Rasterize(IReadOnlyList<string> files, bool grayscale, IProgress<double> progress)
+        public static Task<ConvertResult> Rasterize(IReadOnlyList<string> files, bool grayscale, IProgress<double> progress) =>
+            Each(files, progress, grayscale ? "已轉黑白" : "已壓縮", (f, p) => RasterizeOne(f, grayscale, p));
+
+        private static async Task<ConvertResult> RasterizeOne(string f, bool grayscale, IProgress<double> progress)
         {
-            string f = Pdfs(files)[0];
             var pages = await RenderPagesAsync(f, grayscale ? 1.6 : 1.3, progress, 0.7);
             string outPath = FileOps.OutputPath(f, "pdf", grayscale ? "_黑白" : "_壓縮");
             await Sta.Run(() =>
