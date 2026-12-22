@@ -33,7 +33,9 @@ if ($warns) { Out 'build.txt' ("警告：`n" + ($warns -join "`n")) }
 
 if (Test-Path tests/IslandBar.Tests/IslandBar.Tests.csproj) {
     tzutil /s 'Taipei Standard Time'    # 跟使用者同一個時區測（行事曆的時間換算才測得到）
+    if (Want 'update') { $env:ISLANDBAR_NET_TEST = '1' }    # 發布後：真的去 GitHub 下載最新的安裝檔、驗證
     & dotnet test tests/IslandBar.Tests/IslandBar.Tests.csproj -c Release --nologo -v q 2>&1 | Out-File test.log -Encoding utf8
+    $env:ISLANDBAR_NET_TEST = $null
     Out 'tests.txt' ((Get-Content test.log | Select-Object -Last 60) -join "`n")
 }
 if (Want 'deps') {
