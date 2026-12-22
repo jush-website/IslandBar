@@ -4,10 +4,7 @@ function Out([string]$text) { Add-Content -Path (Join-Path $res 'pack.txt') -Val
 $one = '-p:PublishSingleFile=true', '-p:IncludeNativeLibrariesForSelfExtract=true'
 $variants = @(
     @('免安裝版：單檔＋壓縮', ($one + '-p:EnableCompressionInSingleFile=true')),
-    @('安裝版：一般檔案', @('-p:PublishSingleFile=false')),
-    @('安裝版＋GC 不另開執行緒', @('-p:PublishSingleFile=false', '-p:ConcurrentGarbageCollection=false')),
-    @('安裝版＋關掉 PGO', @('-p:PublishSingleFile=false', '-p:TieredPGO=false')),
-    @('安裝版＋兩個都用', @('-p:PublishSingleFile=false', '-p:ConcurrentGarbageCollection=false', '-p:TieredPGO=false'))
+    @('安裝版：一般檔案', @('-p:PublishSingleFile=false'))
 )
 $i = 0
 foreach ($v in $variants) {
@@ -36,5 +33,12 @@ foreach ($v in $variants) {
         $h += $sw.ElapsedMilliseconds
     }
     Out ("    狀態列指令（ms）：" + ($h -join '  '))
+    if ($i -eq 1) {
+        # 包成單一 exe 時，原生元件要先解壓才能用：每一種轉換都跑一次（安裝版由 [health] 測）
+        $hd = Join-Path $res 'portable-health'; New-Item -ItemType Directory -Force $hd | Out-Null
+        $p = Start-Process -FilePath $exe -ArgumentList '--health-test', $hd -PassThru
+        if (-not $p.WaitForExit(900000)) { Stop-Process $p -Force; Out '    轉換測試逾時' }
+        Out ('    ' + ((Get-Content (Join-Path $hd 'health.txt') -Encoding utf8 -ErrorAction SilentlyContinue | Select-String '^轉換：' | ForEach-Object Line) -join ' '))
+    }
 }
 Stop-App

@@ -60,7 +60,8 @@ namespace IslandBar
 
         private readonly DispatcherTimer _uiTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
         private readonly DispatcherTimer _statsTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
-        private readonly DispatcherTimer _weatherTimer = new DispatcherTimer { Interval = TimeSpan.FromMinutes(20) };
+        private static readonly TimeSpan WeatherEvery = TimeSpan.FromMinutes(20);
+        private readonly DispatcherTimer _weatherTimer = new DispatcherTimer { Interval = WeatherEvery };
         private readonly DispatcherTimer _expandDelay = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(140) };
         private readonly DispatcherTimer _collapseDelay = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(450) };
         private readonly DispatcherTimer _hudTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(1600) };
@@ -1157,6 +1158,8 @@ namespace IslandBar
 
             WxCity.Text = _settings.City;
             var f = await _weather.GetForecastAsync(_settings.Latitude, _settings.Longitude);
+            // 沒抓到（剛開機還沒連上網路、伺服器一時沒回）：2 分鐘後再試，不用等到下一次
+            _weatherTimer.Interval = f == null ? TimeSpan.FromMinutes(2) : WeatherEvery;
             if (f == null)
             {
                 if (_forecast == null) WxDesc.Text = "無法取得天氣";
