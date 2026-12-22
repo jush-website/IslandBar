@@ -27,6 +27,7 @@ namespace IslandBar.Services
         private volatile string _cachedName = "";
         private readonly LatestOnly<float> _setVolume;
         private readonly LatestOnly<bool> _setMuted;
+        private bool _noDeviceLogged;
         private const int LockTimeoutMs = 2000;   // 只有背景執行緒會等
 
         public AudioService()
@@ -87,11 +88,13 @@ namespace IslandBar.Services
                     _cachedMuted = _device.AudioEndpointVolume.Mute;
                     _cachedName = _device.FriendlyName;
                     _attached = true;
+                    _noDeviceLogged = false;
                     Log.Write($"Audio device: {_cachedName}  vol={_cachedVolume:0.00}");
                 }
                 catch (Exception ex)
                 {
-                    Log.Error("Audio.GetDefaultAudioEndpoint（找不到預設播放裝置？）", ex);
+                    if (!_noDeviceLogged) Log.Error("Audio.GetDefaultAudioEndpoint（找不到預設播放裝置？）", ex);
+                    _noDeviceLogged = true;   // 一直沒有播放裝置的電腦：只寫一次
                     DropDevice();
                 }
             }

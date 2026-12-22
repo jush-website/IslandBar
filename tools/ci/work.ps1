@@ -35,6 +35,14 @@ if (Test-Path tests/IslandBar.Tests/IslandBar.Tests.csproj) {
     & dotnet test tests/IslandBar.Tests/IslandBar.Tests.csproj -c Release --nologo -v q 2>&1 | Out-File test.log -Encoding utf8
     Out 'tests.txt' ((Get-Content test.log | Select-Object -Last 60) -join "`n")
 }
+if (Want 'deps') {
+    foreach ($m in '--vulnerable', '--deprecated', '--outdated') { Out 'deps.txt' ("== $m`n" + ((& dotnet list src/IslandBar/IslandBar.csproj package $m --include-transitive 2>&1) -join "`n")) }
+}
+if (Want 'linux') {
+    # Linux 版共用 Log.cs、PairService.cs：這裡只確認編得過
+    & dotnet publish src/IslandBar.Linux/IslandBar.Linux.csproj -c Release -r linux-x64 --self-contained true -p:PublishSingleFile=true -p:DebugType=none -o publish-linux 2>&1 | Out-File linux.log -Encoding utf8
+    Out 'build.txt' ("Linux 版：" + $(if (Test-Path publish-linux/islandbar) { '成功' } else { "失敗`n" + ((Select-String -Path linux.log -Pattern ': error ' | ForEach-Object { Short $_.Line } | Sort-Object -Unique | Select-Object -First 20) -join "`n") }))
+}
 if (-not $ok) { return }
 
 $targets = @()

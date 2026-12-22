@@ -19,8 +19,9 @@ namespace IslandBar
         private int _pairDoneBurst;
         private DateTime _pairLastDoneShownUntil = DateTime.MinValue;
 
-        private static readonly Color PairBusyColor = Color.FromRgb(0xFF, 0x9F, 0x0A);
-        private static readonly Color PairDoneColor = Color.FromRgb(0x30, 0xD1, 0x58);
+        // 橘＝正在跑、綠＝完成或閒置（淺色底上會自動調深，才看得清楚）
+        private Color PairBusyColor => Clear(Color.FromRgb(0xFF, 0x9F, 0x0A));
+        private Color PairDoneColor => Clear(Color.FromRgb(0x30, 0xD1, 0x58));
 
         public PairSnapshot PairSnapshot => _pair?.Snapshot ?? new PairSnapshot();
         public bool PairMonitorOn => _settings.PairMonitor;
@@ -115,7 +116,7 @@ namespace IslandBar
                 else if (_pairLastDone != null && DateTime.Now < _pairLastDoneShownUntil)
                 {
                     var j = _pairLastDone;
-                    color = j.Failed ? Color.FromRgb(0xFF, 0x45, 0x3A) : PairDoneColor;
+                    color = j.Failed ? Clear(Color.FromRgb(0xFF, 0x45, 0x3A)) : PairDoneColor;
                     text = (j.Failed ? "✕ " : "✓ ") + PairService.ShortModel(j.Model) + " @ " + j.NodeName +
                            (_pairDoneBurst > 1 ? $" ×{_pairDoneBurst}" : j.Duration.HasValue ? " " + ShortDuration(j.Duration.Value) : "");
                     tip = $"NVIDIA PAIR 剛完成：{j.Model}\n跑在 {j.NodeName}" + (string.IsNullOrEmpty(j.FromName) ? "" : $"（由 {j.FromName} 送出）") +

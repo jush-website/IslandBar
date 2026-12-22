@@ -511,7 +511,7 @@ namespace IslandBar
             HeaderDate.TextTrimming = TextTrimming.CharacterEllipsis;
             if (today)
             {
-                HeaderDate.Foreground = HeaderEventBrush;
+                HeaderDate.SetResourceReference(TextBlock.ForegroundProperty, "EventText");
                 HeaderDate.ToolTip = date;
                 HeaderDate.MaxWidth = 150;
             }
@@ -522,9 +522,6 @@ namespace IslandBar
                 HeaderDate.ClearValue(MaxWidthProperty);
             }
         }
-
-        private static readonly Brush HeaderEventBrush = FrozenBrush(Color.FromRgb(0x7A, 0xB8, 0xFF));
-        private static Brush FrozenBrush(Color c) { var b = new SolidColorBrush(c); b.Freeze(); return b; }
 
         /// <summary>日曆格子：有行程的日期加底線，提示框列出當天行程</summary>
         private void DecorateCalendarDay(DateTime day, Border cell, TextBlock tb)

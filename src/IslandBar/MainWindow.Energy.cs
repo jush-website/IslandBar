@@ -12,8 +12,9 @@ namespace IslandBar
     /// <summary>動態島「系統 → 耗電」：現在幾瓦、今天／本月幾度電、整月預估、近 30 天長條圖</summary>
     public partial class MainWindow
     {
-        private static readonly Brush EnergyAccent = MakeFrozen(Color.FromRgb(0xFF, 0xD4, 0x5A));
-        private static readonly Brush EnergyBar = MakeFrozen(Color.FromArgb(0x8C, 0xFF, 0xD4, 0x5A));
+        // 今天的長條、閃電圖示；其他天淡一點（淺色底上自動調深，不然淡黃色幾乎看不到）
+        private Brush EnergyAccent => ClearBrush("#FFD45A", DotContrast);
+        private Brush EnergyBar => Frz(IslandIsLight ? Clear(Color.FromRgb(0xFF, 0xD4, 0x5A), 1.7) : Color.FromArgb(0x8C, 0xFF, 0xD4, 0x5A));
         private Brush EnergyBarEmpty => Ink(0x26);
 
         private TextBlock _enWatts, _enSource, _enBreak, _enChartLeft, _enChartRight;
@@ -21,7 +22,6 @@ namespace IslandBar
         private Grid _enBars;
         private DateTime _enChartAt;
 
-        private static Brush MakeFrozen(Color c) { var b = new SolidColorBrush(c); b.Freeze(); return b; }
 
         private void BuildEnergyPage()
         {
@@ -37,7 +37,9 @@ namespace IslandBar
             head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             head.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             var big = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Bottom };
-            big.Children.Add(new TextBlock { Text = char.ConvertFromUtf32(0xE945), FontFamily = (FontFamily)FindResource("IconFont"), FontSize = 15, Foreground = EnergyAccent, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 2, 6, 0) });
+            var bolt = new TextBlock { Text = char.ConvertFromUtf32(0xE945), FontFamily = (FontFamily)FindResource("IconFont"), FontSize = 15, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 2, 6, 0) };
+            bolt.SetResourceReference(TextBlock.ForegroundProperty, "EnergyInk");
+            big.Children.Add(bolt);
             _enWatts = new TextBlock { Text = "—", FontSize = 24, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Bottom };
             big.Children.Add(_enWatts);
             big.Children.Add(new TextBlock { Text = " W", FontSize = 13, Foreground = secondary, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 0, 4) });
@@ -136,6 +138,7 @@ namespace IslandBar
             var days = _energy.LastDays(30);
             double max = Math.Max(0.05, days.Max(d => d.kwh));
             _enBars.Children.Clear();
+            Brush none = EnergyBarEmpty, accent = EnergyAccent, normal = EnergyBar;
             for (int i = 0; i < days.Count; i++)
             {
                 var (date, kwh) = days[i];
@@ -145,7 +148,7 @@ namespace IslandBar
                     CornerRadius = new CornerRadius(2),
                     Margin = new Thickness(1, 0, 1, 0),
                     VerticalAlignment = VerticalAlignment.Bottom,
-                    Background = kwh <= 0 ? EnergyBarEmpty : today ? EnergyAccent : EnergyBar,
+                    Background = kwh <= 0 ? none : today ? accent : normal,
                     Height = kwh <= 0 ? 2 : 3,
                     ToolTip = date.ToString("M/d（ddd）", ZhTwCulture) + $"：{Kwh(kwh)} 度，約 {Money(kwh * price)}"
                 };

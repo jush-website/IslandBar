@@ -2,7 +2,7 @@
 
   <!-- 只測「算得出來」的部分（解析、排列、存檔），不開視窗。執行：dotnet test tests/IslandBar.Tests -->
   <PropertyGroup>
-    <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
     <UseWPF>true</UseWPF>
     <UseWindowsForms>true</UseWindowsForms>
     <ImplicitUsings>disable</ImplicitUsings>

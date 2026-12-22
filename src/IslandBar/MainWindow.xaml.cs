@@ -1541,7 +1541,7 @@ namespace IslandBar
                         CornerRadius = new CornerRadius(8), Background = new SolidColorBrush(Color.FromArgb(0x33, 0xFF, 0xB4, 0x54)),
                         Padding = new Thickness(7, 4, 7, 4), Margin = new Thickness(0, 0, 0, 6), Cursor = Cursors.Hand,
                         ToolTip = (p.Message ?? p.Attention) + "\n點一下開啟登入",
-                        Child = new TextBlock { Text = "⚠ " + p.Attention + "　重新登入 ›", FontSize = 10.5, TextWrapping = TextWrapping.Wrap, Foreground = new SolidColorBrush(Color.FromRgb(0xFF, 0xB4, 0x54)) }
+                        Child = new TextBlock { Text = "⚠ " + p.Attention + "　重新登入 ›", FontSize = 10.5, TextWrapping = TextWrapping.Wrap, Foreground = ClearBrush("#FFB454") }
                     };
                     string action = p.AttentionAction;
                     b.MouseLeftButtonUp += (s2, e2) => { e2.Handled = true; RunLoginAction(action); };
@@ -1764,7 +1764,7 @@ namespace IslandBar
             {
                 QuotaList.Children.Add(new TextBlock
                 {
-                    Text = $"{p.Name}：{p.Message}", FontSize = 10, Foreground = new SolidColorBrush(Color.FromRgb(0xFF, 0xB4, 0x54)),
+                    Text = $"{p.Name}：{p.Message}", FontSize = 10, Foreground = ClearBrush("#FFB454"),
                     TextWrapping = TextWrapping.Wrap, Margin = new Thickness(2, 8, 2, 0)
                 });
             }

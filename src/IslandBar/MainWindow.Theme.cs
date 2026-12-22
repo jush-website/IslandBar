@@ -88,6 +88,7 @@ namespace IslandBar
             Resources["TimerText"] = ClearBrush("#FFB454");   // 倒數
             Resources["EventText"] = ClearBrush("#7AB8FF");   // 下一個行程
             Resources["PairText"] = ClearBrush("#FF9F0A");    // PAIR 正在跑
+            Resources["EnergyInk"] = ClearBrush("#FFD45A", DotContrast);
             Resources["OnAccentInk"] = OnAccentInk;
 
             // 字型、粗細
