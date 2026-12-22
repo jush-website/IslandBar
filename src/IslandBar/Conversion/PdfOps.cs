@@ -63,34 +63,25 @@ namespace IslandBar.Conversion
 
         // ---------------- 轉圖片 ----------------
 
-        public static async Task<ConvertResult> ToImages(IReadOnlyList<string> files, string fmt, IProgress<double> progress)
-        {
-            string last = null;
-            int count = 0;
-            var pdfs = Pdfs(files);
-            for (int fi = 0; fi < pdfs.Count; fi++)
+        public static Task<ConvertResult> ToImages(IReadOnlyList<string> files, string fmt, IProgress<double> progress) =>
+            Each(files, progress, $"已轉成 {fmt.ToUpperInvariant()}", async (f, p) =>
             {
-                string f = pdfs[fi];
-                var pages = await RenderPagesAsync(f, 2.0, null);
-                string name = Path.GetFileNameWithoutExtension(f);
-                string dir = Path.GetDirectoryName(f);
+                var pages = await RenderPagesAsync(f, 2.0, p, 0.7);
+                string name = Path.GetFileNameWithoutExtension(f), output;
                 if (pages.Count == 1)
                 {
-                    last = FileOps.OutputPath(f, fmt);
-                    await WriteImage(pages[0].Png, last, fmt);
+                    output = FileOps.OutputPath(f, fmt);
+                    await WriteImage(pages[0].Png, output, fmt);
                 }
                 else
                 {
-                    string folder = FileOps.UniqueFolder(dir, name + "_頁面");
+                    output = FileOps.UniqueFolder(Path.GetDirectoryName(f), name + "_頁面");
                     for (int i = 0; i < pages.Count; i++)
-                        await WriteImage(pages[i].Png, Path.Combine(folder, $"{name}_p{i + 1:00}.{fmt}"), fmt);
-                    last = folder;
+                        await WriteImage(pages[i].Png, Path.Combine(output, $"{name}_p{i + 1:00}.{fmt}"), fmt);
                 }
-                count += pages.Count;
-                progress?.Report((fi + 1.0) / pdfs.Count);
-            }
-            return new ConvertResult { OutputPath = last, Message = $"已轉成 {fmt.ToUpperInvariant()}（{count} 頁）" };
-        }
+                p?.Report(1);
+                return new ConvertResult { OutputPath = output, Message = $"已轉成 {fmt.ToUpperInvariant()}（{pages.Count} 頁）" };
+            });
 
         private static Task WriteImage(byte[] png, string path, string fmt)
         {
@@ -239,7 +230,7 @@ namespace IslandBar.Conversion
                 using var output = new SharpDoc();
                 for (int i = 0; i < pdfs.Count; i++)
                 {
-                    using var input = PdfReader.Open(pdfs[i], PdfDocumentOpenMode.Import);
+                    using var input = OpenPdf(pdfs[i], PdfDocumentOpenMode.Import);
                     foreach (var page in input.Pages) output.AddPage(page);
                     progress?.Report((i + 1.0) / (pdfs.Count + 1));
                 }
@@ -257,7 +248,7 @@ namespace IslandBar.Conversion
         {
             return Task.Run(() =>
             {
-                using var input = PdfReader.Open(f, PdfDocumentOpenMode.Import);
+                using var input = OpenPdf(f, PdfDocumentOpenMode.Import);
                 string name = Path.GetFileNameWithoutExtension(f);
                 string folder = FileOps.UniqueFolder(Path.GetDirectoryName(f), name + "_拆頁");
                 for (int i = 0; i < input.PageCount; i++)
@@ -271,44 +262,37 @@ namespace IslandBar.Conversion
             });
         }
 
-        public static Task<ConvertResult> Rotate(IReadOnlyList<string> files, IProgress<double> progress)
-        {
-            return Task.Run(() =>
+        public static Task<ConvertResult> Rotate(IReadOnlyList<string> files, IProgress<double> progress) =>
+            Each(files, progress, "已旋轉 90°", (f, p) => Task.Run(() =>
             {
-                string last = null;
-                var pdfs = Pdfs(files);
-                for (int i = 0; i < pdfs.Count; i++)
-                {
-                    using var doc = PdfReader.Open(pdfs[i], PdfDocumentOpenMode.Modify);
-                    foreach (var page in doc.Pages) page.Rotate = (page.Rotate + 90) % 360;
-                    last = FileOps.OutputPath(pdfs[i], "pdf", "_旋轉");
-                    doc.Save(last);
-                    progress?.Report((i + 1.0) / pdfs.Count);
-                }
-                return new ConvertResult { OutputPath = last, Message = "已旋轉 90°：" + Path.GetFileName(last) };
-            });
-        }
+                using var doc = OpenPdf(f, PdfDocumentOpenMode.Modify);
+                foreach (var page in doc.Pages) page.Rotate = (page.Rotate + 90) % 360;
+                string output = FileOps.OutputPath(f, "pdf", "_旋轉");
+                doc.Save(output);
+                p?.Report(1);
+                return new ConvertResult { OutputPath = output, Message = "已旋轉 90°：" + Path.GetFileName(output) };
+            }));
 
-        public static Task<ConvertResult> StripMetadata(IReadOnlyList<string> files, IProgress<double> progress)
-        {
-            return Task.Run(() =>
+        public static Task<ConvertResult> StripMetadata(IReadOnlyList<string> files, IProgress<double> progress) =>
+            Each(files, progress, "已移除作者等資訊", (f, p) => Task.Run(() =>
             {
-                string last = null;
-                var pdfs = Pdfs(files);
-                for (int i = 0; i < pdfs.Count; i++)
-                {
-                    using var doc = PdfReader.Open(pdfs[i], PdfDocumentOpenMode.Modify);
-                    doc.Info.Author = "";
-                    doc.Info.Creator = "";
-                    doc.Info.Subject = "";
-                    doc.Info.Keywords = "";
-                    doc.Info.Title = "";
-                    last = FileOps.OutputPath(pdfs[i], "pdf", "_去隱私");
-                    doc.Save(last);
-                    progress?.Report((i + 1.0) / pdfs.Count);
-                }
-                return new ConvertResult { OutputPath = last, Message = "已移除作者等資訊：" + Path.GetFileName(last) };
-            });
+                using var doc = OpenPdf(f, PdfDocumentOpenMode.Modify);
+                doc.Info.Author = "";
+                doc.Info.Creator = "";
+                doc.Info.Subject = "";
+                doc.Info.Keywords = "";
+                doc.Info.Title = "";
+                string output = FileOps.OutputPath(f, "pdf", "_去隱私");
+                doc.Save(output);
+                p?.Report(1);
+                return new ConvertResult { OutputPath = output, Message = "已移除作者等資訊：" + Path.GetFileName(output) };
+            }));
+
+        /// <summary>打開 PDF；壞檔或有密碼時說清楚是哪一個</summary>
+        private static SharpDoc OpenPdf(string f, PdfDocumentOpenMode mode)
+        {
+            try { return PdfReader.Open(f, mode); }
+            catch (Exception ex) { throw new InvalidOperationException($"打不開「{Path.GetFileName(f)}」（檔案壞了或有密碼保護）", ex); }
         }
 
         /// <summary>每頁轉成圖片再重組（壓縮 / 黑白），文字會變成不能選取</summary>

@@ -196,55 +196,53 @@ namespace IslandBar
             _blocks = TerminalText.Split(_src.Text);
             _rows.Clear();
             _list.Children.Clear();
-            // 內容很長時先畫最近的，舊的按「顯示更早的」或搜尋時才畫（一次畫幾千塊會卡好幾秒）
             _blocks.RemoveAll(b => b.IsPreamble && b.Output.Count == 0);
-            _older = Math.Max(0, _blocks.Count - MaxFirst);
-            _olderBtn = null;
-            if (_older > 0)
-            {
-                _olderBtn = Button("\uE70E", "", false, () => ShowOlder(MaxFirst));
-                _olderBtn.HorizontalAlignment = HorizontalAlignment.Center;
-                _olderBtn.Margin = new Thickness(0, 0, 0, 8);
-                _list.Children.Add(_olderBtn);
-                UpdateOlderButton();
-            }
-            for (int i = _older; i < _blocks.Count; i++)
-            {
-                var row = MakeRow(_blocks[i]);
-                _list.Children.Add(row.row);
-                _rows.Add(row);
-            }
+            _checked.Clear();
+            _limit = MaxFirst;
+            Render();
             if (_rows.Count == 0)
                 _list.Children.Add(new TextBlock { Text = "終端機裡沒有讀到文字。", Foreground = DarkUi.Dim, Margin = new Thickness(4, 20, 0, 0) });
             int cmds = _blocks.Count(b => !b.IsPreamble && !b.IsCurrent);
             _status.Text = cmds > 0 ? $"{cmds} 個指令・點區塊勾選，Shift＋點選一段，Ctrl＋A 全選" + (_older > 0 ? "（只含有顯示的）" : "") : "沒有找到提示字元，整段當成一塊；也可以切到「全文」自由框選";
-            Filter();
             UpdateCopyButton();
         }
 
-        private const int MaxFirst = 150;
-        private int _older;            // 前面還有幾塊沒畫
-        private Border _olderBtn;
+        private const int MaxFirst = 60;
+        private int _limit = MaxFirst;   // 畫最近幾塊（一次畫幾千塊會卡好幾秒）
+        private int _older;              // 前面還有幾塊沒畫
+        private readonly HashSet<TerminalBlock> _checked = new HashSet<TerminalBlock>();   // 勾選的（搜尋、展開後還在）
 
-        private void UpdateOlderButton()
+        /// <summary>畫出最近的 _limit 塊；有在搜尋就只畫符合的</summary>
+        private void Render()
         {
-            if (_olderBtn == null) return;
-            ((TextBlock)((StackPanel)_olderBtn.Child).Children[1]).Text = $"顯示更早的內容（還有 {_older} 塊）";
-            _olderBtn.Visibility = _older > 0 ? Visibility.Visible : Visibility.Collapsed;
-        }
-
-        /// <summary>把更早的區塊畫出來，插在最前面</summary>
-        private void ShowOlder(int count)
-        {
-            int from = Math.Max(0, _older - count);
-            var add = new List<(TerminalBlock b, CheckBox cb, Border row)>();
-            for (int i = from; i < _older; i++) add.Add(MakeRow(_blocks[i]));
-            _older = from;
-            for (int i = 0; i < add.Count; i++) _list.Children.Insert(1 + i, add[i].row);
-            _rows.InsertRange(0, add);
-            if (_lastClicked >= 0) _lastClicked += add.Count;
-            UpdateOlderButton();
-            Filter();
+            _rows.Clear();
+            _list.Children.Clear();
+            _lastClicked = -1;
+            string q = _search.Text.Trim();
+            var show = q.Length == 0 ? _blocks : _blocks.Where(b => Matches(b, q)).ToList();
+            _older = Math.Max(0, show.Count - _limit);
+            if (_older > 0)
+            {
+                var more = Button("\uE70E", $"顯示更早的內容（還有 {_older} 塊）", false, () =>
+                {
+                    double fromBottom = _scroll.ExtentHeight - _scroll.VerticalOffset;
+                    _limit += MaxFirst * 2;
+                    Render();
+                    _scroll.UpdateLayout();
+                    _scroll.ScrollToVerticalOffset(Math.Max(0, _scroll.ExtentHeight - fromBottom));   // 停在原本看的地方
+                });
+                more.HorizontalAlignment = HorizontalAlignment.Center;
+                more.Margin = new Thickness(0, 0, 0, 8);
+                _list.Children.Add(more);
+            }
+            for (int i = _older; i < show.Count; i++)
+            {
+                var row = MakeRow(show[i]);
+                _list.Children.Add(row.row);
+                _rows.Add(row);
+            }
+            if (q.Length > 0 && show.Count == 0)
+                _list.Children.Add(new TextBlock { Text = $"找不到「{q}」", Foreground = DarkUi.Dim, Margin = new Thickness(4, 20, 0, 0) });
         }
 
         private static bool Matches(TerminalBlock b, string q) =>
@@ -311,8 +309,10 @@ namespace IslandBar
             var row = new Border { Child = grid, Background = DarkUi.Panel, CornerRadius = new CornerRadius(10), Padding = new Thickness(12, 9, 10, 10), Margin = new Thickness(0, 0, 0, 6), Cursor = Cursors.Hand, BorderThickness = new Thickness(1), BorderBrush = Brushes.Transparent };
             if (b.IsCurrent) row.Opacity = 0.6;
             void Paint() => row.BorderBrush = cb.IsChecked == true ? DarkUi.Accent : Brushes.Transparent;
-            cb.Checked += (s, e) => { Paint(); UpdateCopyButton(); };
-            cb.Unchecked += (s, e) => { Paint(); UpdateCopyButton(); };
+            cb.IsChecked = _checked.Contains(b);
+            Paint();
+            cb.Checked += (s, e) => { _checked.Add(b); Paint(); UpdateCopyButton(); };
+            cb.Unchecked += (s, e) => { _checked.Remove(b); Paint(); UpdateCopyButton(); };
             row.MouseEnter += (s, e) => { row.Background = DarkUi.Card; quick.Visibility = Visibility.Visible; };
             row.MouseLeave += (s, e) => { row.Background = DarkUi.Panel; quick.Visibility = Visibility.Hidden; };
             row.MouseLeftButtonUp += (s, e) =>
@@ -338,25 +338,19 @@ namespace IslandBar
             return false;
         }
 
+        private System.Windows.Threading.DispatcherTimer _searchLater;
+
+        /// <summary>打字停一下才搜尋</summary>
         private void Filter()
         {
-            string q = _search.Text.Trim();
-            // 要找的字在還沒畫的舊區塊裡：先畫到那裡
-            if (q.Length > 0 && _older > 0)
+            if (_blocks == null) return;
+            if (_searchLater == null)
             {
-                int first = _blocks.FindIndex(0, _older, b => Matches(b, q));
-                if (first >= 0) { ShowOlder(_older - first); return; }
+                _searchLater = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(220) };
+                _searchLater.Tick += (s, e) => { _searchLater.Stop(); _limit = MaxFirst; Render(); _scroll.ScrollToEnd(); };
             }
-            foreach (var r in _rows)
-            {
-                bool show = q.Length == 0 || Matches(r.b, q);
-                r.row.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
-            }
-            if (q.Length > 0)
-            {
-                var first = _rows.LastOrDefault(r => r.row.Visibility == Visibility.Visible);
-                first.row?.BringIntoView();
-            }
+            _searchLater.Stop();
+            _searchLater.Start();
         }
 
         private string BlockText(TerminalBlock b, string what)
@@ -373,7 +367,7 @@ namespace IslandBar
         {
             if (_copyText == null) return;
             if (_fullMode) { _copyText.Text = "複製選取的文字"; return; }
-            int n = _rows.Count(r => r.cb.IsChecked == true);
+            int n = _checked.Count;
             _copyText.Text = n == 0 ? "複製" : $"複製 {n} 塊";
             _copyBtn.Opacity = n == 0 ? 0.5 : 1;
         }
@@ -387,7 +381,7 @@ namespace IslandBar
                 CopyText(sel.Replace("\r\n", "\n").Replace("\n", "\r\n"), "選取的文字");
                 return;
             }
-            var chosen = _rows.Where(r => r.cb.IsChecked == true).Select(r => r.b).ToList();
+            var chosen = _blocks.Where(_checked.Contains).ToList();
             if (chosen.Count == 0) { _status.Text = "先點要複製的區塊（可以 Shift＋點選一段、Ctrl＋A 全選）"; return; }
             string sep = _what == "cmd" ? "\n" : "\n\n";
             string text = string.Join(sep, chosen.Select(b => BlockText(b, _what)).Where(t => t.Length > 0));
@@ -539,6 +533,6 @@ namespace IslandBar
 
         /// <summary>自動測試</summary>
         internal void DebugSearch(string q) => _search.Text = q;
-        internal string DebugRows => $"畫了 {_rows.Count} 塊、看得到 {_rows.Count(r => r.row.Visibility == Visibility.Visible)} 塊、還沒畫 {_older} 塊";
+internal string DebugRows => $"畫了 {_rows.Count} 塊、還沒畫 {_older} 塊";
     }
 }

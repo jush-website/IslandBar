@@ -121,6 +121,7 @@ namespace IslandBar
             Out($"{sb.Length} 字、1500 個指令：{sw.ElapsedMilliseconds} ms 畫好");
             sw.Restart();
             w.DebugSearch("--stat 3");
+            await Task.Delay(260);
             await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
             Out($"搜尋最舊的內容：{sw.ElapsedMilliseconds} ms，{w.DebugRows}");
             w.Close();
@@ -135,8 +136,14 @@ namespace IslandBar
             {
                 foreach (var p in Enum.GetValues<IslandPosition>())
                 {
-                    _settings.Scale = 2; _settings.AlongEdge = 0.5; _settings.Position = p;
-                    try { _window.ApplySettings(_settings); await Task.Delay(300); Out($"{p}: ✓ left={_window.Left:0} top={_window.Top:0}"); }
+                    _settings.IslandPlacement = "top"; _settings.Scale = 1.6; _settings.AlongEdge = 0.2; _settings.Position = p;
+                    try
+                    {
+                        _window.ApplySettings(_settings);
+                        await Task.Delay(300);
+                        double cx = _window.Left + _window.Width / 2, cy = _window.Top + _window.Height / 2;
+                        Out($"{p}: ✓ 視窗中心 {cx:0},{cy:0}（螢幕 {SystemParameters.PrimaryScreenWidth:0}×{SystemParameters.PrimaryScreenHeight:0}，面板最寬 {_window.DebugPanelHalf * 2:0}）");
+                    }
                     catch (Exception ex) { Out($"{p}: ✗ {ex.GetType().Name} {ex.Message}"); }
                 }
             }

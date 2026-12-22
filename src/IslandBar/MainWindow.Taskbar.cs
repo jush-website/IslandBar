@@ -22,6 +22,7 @@ namespace IslandBar
         public void MediaNext() => _ = _media.NextAsync();
         public void MediaPrev() => _ = _media.PreviousAsync();
         public TaskbarStrip TaskbarStripWindow => _strip;
+        internal double DebugPanelHalf => (245 + QuotaSideWidth) * Math.Clamp(_settings.Scale, MinScale, MaxScale);
 
         /// <summary>依設定開關工作列上的那一條</summary>
         private void ApplyTaskbarStrip()
