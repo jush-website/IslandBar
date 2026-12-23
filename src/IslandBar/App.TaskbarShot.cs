@@ -50,8 +50,9 @@ namespace IslandBar
                     if (to < from) far = -far;
                     ShotCursor((int)a.X, (int)a.Y); await Task.Delay(250);
                     ShotMouse(0x0002, 0, 0, 0, UIntPtr.Zero); await Task.Delay(60);
-                    for (int i = 1; i <= steps; i++) { ShotCursor((int)(a.X + far * i / steps), (int)a.Y); await Task.Delay(25); }
+                    for (int i = 1; i <= steps; i++) { ShotCursor((int)(a.X + far * i / steps), (int)a.Y); await Task.Delay(10 + steps); }
                     if (shot != null) { await Task.Delay(1300); Shot(shot); }   // 停一下：每秒的更新不能把拖到一半的弄掉
+                    ShotCursor((int)(a.X + far) + Math.Sign(far), (int)a.Y + 2);   // 放開的瞬間手還在動
                     ShotMouse(0x0004, 0, 0, 0, UIntPtr.Zero); await Task.Delay(500);
                 }
                 void Check(string what, bool ok) => log.AppendLine($"{(ok ? "✓" : "✗")} {what}：{Now()}｜優先 {string.Join(",", _settings.TaskbarPriority)}｜動態島 {_window.IslandVisual.Visibility}");
@@ -71,19 +72,19 @@ namespace IslandBar
                 // 連續拖很多次：偶爾拖不動、被當成點擊，用起來會很煩
                 int bad = 0;
                 var rnd = new Random(7);
-                for (int k = 0; k < 40; k++)
+                for (int k = 0; k < 120; k++)
                 {
                     var ids = strip.DebugIds;
                     int f = rnd.Next(ids.Count), t = (f + 1 + rnd.Next(ids.Count - 1)) % ids.Count;
                     var expect = ids.ToList(); expect.RemoveAt(f); expect.Insert(t, ids[f]);
                     strip.DebugDragCancel = "";
-                    await Drag(f, t, 2 + rnd.Next(14), null);
+                    await Drag(f, t, 1 + rnd.Next(12), null);
                     if (strip.DebugIds.SequenceEqual(expect) && _window.IslandVisual.Visibility != Visibility.Visible) continue;
                     bad++;
                     log.AppendLine($"  第 {k + 1} 次 {f}→{t}：應該是 {string.Join(",", expect)}，結果 {Now()}，動態島 {_window.IslandVisual.Visibility}，中斷：{strip.DebugDragCancel}");
                     ShotCursor(5, 5); _window.DebugCompact(); await Task.Delay(700);
                 }
-                Check($"連續拖 40 次，失敗 {bad} 次", bad == 0);
+                Check($"連續拖 120 次，失敗 {bad} 次", bad == 0);
                 var p = strip.DebugCenter(strip.DebugIds.IndexOf(third));
                 ShotCursor((int)p.X, (int)p.Y); await Task.Delay(200);
                 string beforeClick = Now();

@@ -7,6 +7,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
+using System.Windows.Threading;
 
 namespace IslandBar
 {
@@ -69,12 +70,25 @@ namespace IslandBar
         private void OnMove(object sender, MouseEventArgs e)
         {
             if (_item == null) return;
-            if (e.LeftButton != MouseButtonState.Pressed) { Cancel("左鍵沒有按著"); return; }
-            double delta = Along(e.GetPosition(_panel)) - _start;
+            if (e.LeftButton != MouseButtonState.Pressed)
+            {
+                // 放開的瞬間手還在動：Windows 會先送一個「已經沒按著」的移動，緊接著才是放開。
+                // 這裡不能當成中斷（不然放開會變成點擊），等放開那一下再結算；真的一直沒等到才取消
+                var item = _item;
+                _panel.Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() => { if (ReferenceEquals(item, _item)) Cancel("沒收到放開"); }));
+                return;
+            }
+            if (Follow(e.GetPosition(_panel))) e.Handled = true;
+        }
+
+        /// <summary>游標到這裡了：按住的跟過去，旁邊的讓開。回傳是不是在拖（還沒超過門檻＝只是按著）</summary>
+        private bool Follow(Point p)
+        {
+            double delta = Along(p) - _start;
             if (!_active)
             {
-                if (Math.Abs(delta) < Threshold) return;
-                if (!Begin()) { Cancel("畫面剛重排"); return; }
+                if (Math.Abs(delta) < Threshold) return false;
+                if (!Begin()) { Cancel("畫面剛重排"); return false; }
             }
             // 不拖出這一條的頭尾
             var mine = _slots[_from].slot;
@@ -89,7 +103,7 @@ namespace IslandBar
                 for (int i = 0; i < _slots.Count; i++)
                     if (i != _from) Slide(_slots[i].move, Shift(i, _from, _to) * Size(mine));
             }
-            e.Handled = true;
+            return true;
         }
 
         private void OnUp(object sender, MouseButtonEventArgs e)
@@ -100,6 +114,8 @@ namespace IslandBar
                 if (Math.Abs(Along(e.GetPosition(_panel)) - Along(_down)) >= Threshold) e.Handled = true;
                 return;
             }
+            Follow(e.GetPosition(_panel));   // 以放開的位置為準
+            if (_item == null) { e.Handled = true; return; }
             bool active = _active;
             int from = _from, to = _to;
             Reset();
