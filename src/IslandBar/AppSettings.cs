@@ -183,6 +183,8 @@ namespace IslandBar
         public List<string> TaskbarItems { get; set; } = new List<string> { "timer", "media", "next", "quota", "weather", "chat", "calendar", "clip", "quick", "settings" };
         /// <summary>已經把上排分頁的捷徑加進工作列清單（只做一次）</summary>
         public bool TaskbarNavAdded { get; set; }
+        /// <summary>空間不夠時誰先顯示（在工作列上拖曳換過位置後才有；空的＝照 TaskbarItems 的順序）</summary>
+        public List<string> TaskbarPriority { get; set; } = new List<string>();
         /// <summary>網速、CPU 用上下兩行（比較窄）</summary>
         public bool TaskbarStacked { get; set; } = true;
         /// <summary>工作列文字顏色：空白＝跟著 Windows 淺色／深色</summary>

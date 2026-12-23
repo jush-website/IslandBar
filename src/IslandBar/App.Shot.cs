@@ -259,6 +259,7 @@ namespace IslandBar
                         using (var gfx = System.Drawing.Graphics.FromImage(bmp)) gfx.CopyFromScreen(sb.Left, sb.Bottom - hh, 0, 0, new System.Drawing.Size(sb.Width, hh));
                         bmp.Save(Path.Combine(dir, $"taskbar-{slot}.png"), System.Drawing.Imaging.ImageFormat.Png);
                     }
+                    await TaskbarDragShots(dir, log);
                     var stw = _window.TaskbarStripWindow;
                     if (stw != null) foreach (var m in new[] { 200.0, 300, 420, 800 }) log.AppendLine("layout " + stw.DebugLayout(m));
                     _window.ExpandFromTaskbar("quota");

@@ -1031,10 +1031,12 @@ namespace IslandBar
                     await System.Threading.Tasks.Task.Run(() =>
                     {
                         using var perf = Perf.Track("取樣（背景）", ui: false);
+                        long from = Environment.TickCount64;
                         _stats.Update();
                         // 耗電：每秒累計（不管有沒有打開「耗電」畫面，月用量才算得準）
                         try { _energy.Sample(_stats.CpuPercent, _gpu.Usage, _gpu.PowerW, _gpu.VramShared, _stats.HasBattery, _stats.IsCharging); }
                         catch (Exception ex) { Log.Error("Energy.Sample", ex); }
+                        SlowPc.Sampled(Environment.TickCount64 - from);   // 突然變很久＝整台電腦很慢：記下是誰造成的
                     });
                 }
                 catch (Exception ex) { Log.Error("Stats.Update", ex); }

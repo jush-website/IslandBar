@@ -7,6 +7,7 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
@@ -52,6 +53,7 @@ namespace IslandBar
         private readonly StackPanel _row = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
         private readonly DispatcherTimer _tick = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
         private IntPtr _hwnd;
+        private readonly DragReorder _drag;   // 按住左鍵拖曳換位置
         private volatile Region _region;     // 可以放的範圍（實體像素）；背景量、畫面用
         // 以下由背景的「看守」使用（MainWindow.Watch）
         private volatile bool _measuring, _measureNow = true, _barHidden, _shown;
@@ -92,6 +94,7 @@ namespace IslandBar
             Width = 10; Height = 10; Left = -2000; Top = -2000;
             TextOptions.SetTextFormattingMode(this, TextFormattingMode.Display);
             Content = _row;
+            _drag = new DragReorder(_row, horizontal: true, OnItemDropped, () => { _lastSig = ""; RefreshNow(); });
             ReadTaskbarTheme();
             SystemEvents.UserPreferenceChanged += OnUserPrefChanged;
             SystemEvents.DisplaySettingsChanged += OnDisplayChanged;
@@ -140,6 +143,23 @@ namespace IslandBar
 
         /// <summary>看不看得到剛變了（全螢幕、隱藏）：馬上更新，不等下一秒</summary>
         internal void RefreshNow() { try { Rebuild(); } catch (Exception ex) { Log.Error("TaskbarStrip", ex); } }
+
+        /// <summary>在工作列上拖曳換了順序（設定頁開著時要跟著更新）</summary>
+        public static event Action OrderChanged;
+
+        /// <summary>把第 from 個拖到第 to 個的位置放開</summary>
+        private void OnItemDropped(int from, int to)
+        {
+            var s = _w.Settings;
+            var before = (s.TaskbarItems ?? new List<string>()).ToList();
+            var after = TaskbarOrder.Move(before, _cells.Select(c => c.wanted).ToList(), from, to);
+            if (after.SequenceEqual(before)) return;
+            // 只換位置：空間不夠時誰先顯示還是照原本的，不會因為拖了一下就有別的項目不見
+            if (s.TaskbarPriority == null || s.TaskbarPriority.Count == 0) s.TaskbarPriority = before;
+            s.TaskbarItems = after;
+            s.Save();
+            OrderChanged?.Invoke();
+        }
 
         private void MeasureSoon()
         {
@@ -292,10 +312,12 @@ namespace IslandBar
             bool hide = r == null || _w.DebugFullscreenHidden || _barHidden;
             if (hide)
             {
+                _drag.Cancel(r == null ? "工作列位置變了" : _barHidden ? "工作列藏起來" : "全螢幕");
                 if (IsVisible) Hide();
                 _debugState = () => "hidden: " + (_region == null ? "沒有空間或找不到工作列" : _w.DebugFullscreenHidden ? "全螢幕" : "工作列自動隱藏中");
                 return;
             }
+            if (_drag.Busy) return;   // 正在拖：放開才重排
             // 用工作列螢幕現在的縮放，不用程式啟動時的（遠端桌面換解析度／縮放後兩個會不一樣，位置就會跑掉）
             double scale = r.Scale > 0 ? r.Scale : DpiScale();
             int maxPx = r.Width;
@@ -376,6 +398,7 @@ namespace IslandBar
             public string line2;       // 歌：第二行（目前那句歌詞，沒有就是歌手）
             public Func<double> progress;  // 歌：播放進度 0~1（每秒更新，不用重排）
             public Action prevClick;   // 歌：上一首
+            public List<DeviceBattery> batteries;   // 兩個以上的裝置：上下並排（一欄兩個）
         }
 
         private List<Item> BuildItems()
@@ -465,13 +488,20 @@ namespace IslandBar
                 }
                 case "battery":
                 {
-                    var b = _w.DeviceBatteries?.Where(d => d.Percent >= 0).OrderBy(d => d.Percent).FirstOrDefault();
+                    var devs = _w.DeviceBatteries?.Where(d => d.Percent >= 0).ToList();
+                    var b = devs?.OrderBy(d => d.Percent).FirstOrDefault();
                     if (b == null) return null;
-                    return new Item
+                    Item Lowest() => new Item
                     {
-                        id = id, glyph = "", text = $"{b.Percent}%", tip = string.Join("\n", _w.DeviceBatteries.Select(d => $"{d.Name}  {d.Percent}%")),
+                        id = id, glyph = "", text = $"{b.Percent}%", tip = string.Join("\n", devs.Select(d => $"{d.Name}  {d.Percent}%" + (d.Full ? "　已充飽" : d.Charging ? "　充電中" : "") + (d.Stale ? "　（剛才的電量）" : ""))),
                         glyphColor = b.Percent <= 20 ? new SolidColorBrush(Color.FromRgb(0xD6, 0x3B, 0x30)) : accent
                     };
+                    var one = Lowest();
+                    if (devs.Count < 2) return one;
+                    // 兩個以上：全部列出來；真的放不下才只顯示電量最低的那個
+                    one.batteries = devs;
+                    one.fallback = Lowest();
+                    return one;
                 }
                 case "energy":
                 {
@@ -615,18 +645,23 @@ namespace IslandBar
             double budget = maxDip - 4;
             var plans = new List<(Item it, double chrome, double minW, double fullW)>();
             double used = 0;
-            foreach (var orig in items)
+            // 誰先拿位置照優先順序，畫出來的位置照清單順序（拖曳只換位置，不會把別的擠掉）
+            var order = new List<int>();
+            foreach (var orig in TaskbarOrder.ByPriority(items, i => i.id, _w.Settings.TaskbarPriority))
             {
                 var it = orig;
                 var p = Plan(it);
                 if (used + p.minW > budget && it.fallback != null) { it = it.fallback; p = Plan(it); }
                 if (used + p.minW > budget) continue;   // 放不下就跳過，後面短的還有機會
                 plans.Add((it, p.chrome, p.minW, p.fullW));
+                order.Add(items.IndexOf(orig));
                 used += p.minW;
             }
             double extra = budget - used;
-            foreach (var pl in plans)
+            var widths = new double[plans.Count];
+            for (int i = 0; i < plans.Count; i++)
             {
+                var pl = plans[i];
                 double w = pl.minW;
                 if (pl.fullW > pl.minW && extra > 0)
                 {
@@ -634,6 +669,12 @@ namespace IslandBar
                     w += give;
                     extra -= give;
                 }
+                widths[i] = w;
+            }
+            foreach (int i in Enumerable.Range(0, plans.Count).OrderBy(i => order[i]))
+            {
+                var pl = plans[i];
+                double w = widths[i];
                 double? textMax = w < pl.fullW - 0.5 || pl.it.shrinkable ? Math.Max(20, w - pl.chrome) : (double?)null;
                 var cell = new Cell { wanted = pl.it.id };
                 _row.Children.Add(MakeElement(pl.it, textMax, out _, cell));
@@ -666,6 +707,7 @@ namespace IslandBar
                 else if (i.shrinkable) sb.Append(i.text);
                 else sb.Append(i.template);
                 sb.Append('/').Append(i.line2).Append('/').Append(i.art != null ? i.art.GetHashCode() : 0);
+                if (i.batteries != null) foreach (var d in i.batteries) sb.Append('[').Append(d.Id).Append(d.Percent).Append(d.Charging ? 'c' : '-').Append(d.Full ? 'f' : '-').Append(d.Stale ? 's' : '-');
                 if (i.fallback != null) { sb.Append('>'); if (i.fallback.alts != null) foreach (var a in i.fallback.alts) sb.Append(Digits8(a)); }
                 sb.Append('|');
             }
@@ -711,6 +753,12 @@ namespace IslandBar
             return (chrome, min, full);
         }
 
+
+        /// <summary>自動測試：現在畫出來的項目（由左到右）、第 i 個的中心在螢幕哪裡（實體像素）</summary>
+        internal List<string> DebugIds => _cells.Select(c => c.wanted).ToList();
+        internal string DebugDragCancel { get => _drag.LastCancel; set => _drag.LastCancel = value; }
+        internal double DebugWidth(int i) => LayoutInformation.GetLayoutSlot(_cells[i].box).Width * VisualTreeHelper.GetDpi(this).DpiScaleX;
+        internal Point DebugCenter(int i) => _cells[i].box.PointToScreen(new Point(_cells[i].box.ActualWidth / 2, _cells[i].box.ActualHeight / 2));
 
         /// <summary>自動測試：用假的項目（很長的歌名、行程、輪播額度、天氣、網速、對話鈕）排排看，回報每一項多寬</summary>
         public string DebugLayout(double maxDip)
@@ -809,12 +857,52 @@ namespace IslandBar
             sp.Children.Add(ctl);
         }
 
+        /// <summary>
+        /// 裝置電量（兩個以上）：上下並排，一欄放兩個，再多就往右加一欄；最後一欄只有一個時放中間。
+        /// 每個都是 [裝置圖示] [同類型有兩個時的小標籤] [電量] [充電中的閃電]。
+        /// </summary>
+        private void BuildBatteryContent(List<DeviceBattery> devices, StackPanel sp)
+        {
+            var captions = MainWindow.BatteryCaptions(devices);
+            var low = new SolidColorBrush(_lightTaskbar ? Color.FromRgb(0xC4, 0x2B, 0x1C) : Color.FromRgb(0xFF, 0x7B, 0x72));
+            var weight = _w.Settings.IslandFontWeight >= 1 ? FontWeights.SemiBold : FontWeights.Medium;
+            for (int c = 0; c * 2 < devices.Count; c++)
+            {
+                var g = new Grid { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(c == 0 ? 0 : 10, 0, 0, 0) };
+                for (int k = 0; k < 4; k++) g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                g.RowDefinitions.Add(new RowDefinition { Height = new GridLength(14) });
+                g.RowDefinitions.Add(new RowDefinition { Height = new GridLength(14) });
+                var pair = devices.Skip(c * 2).Take(2).ToList();
+                for (int r = 0; r < pair.Count; r++)
+                {
+                    var d = pair[r];
+                    var ink = d.Percent <= 20 && !d.Charging ? low : _fg;
+                    void Put(string text, int col, double size, Brush color, bool icon, Thickness margin)
+                    {
+                        var t = new TextBlock { Text = text, FontSize = size, Foreground = color, VerticalAlignment = VerticalAlignment.Center, Margin = margin, Opacity = d.Stale ? 0.55 : 1, FontWeight = icon ? FontWeights.Normal : weight };
+                        if (icon) { t.FontFamily = DarkUi.Icons; t.HorizontalAlignment = HorizontalAlignment.Center; }
+                        else if (col == 2) t.HorizontalAlignment = HorizontalAlignment.Right;   // 82% 和 100% 個位數對齊
+                        Grid.SetColumn(t, col);
+                        Grid.SetRow(t, r);
+                        if (pair.Count == 1) Grid.SetRowSpan(t, 2);
+                        g.Children.Add(t);
+                    }
+                    Put(MainWindow.KindGlyph(d.Kind), 0, 11, ink == low ? low : _dim, true, new Thickness(0, 0, 5, 0));
+                    if (captions.TryGetValue(d.Id, out var cap) && !string.IsNullOrEmpty(cap)) Put(cap, 1, 9, _dim, false, new Thickness(0, 0, 4, 0));
+                    Put($"{d.Percent}%", 2, 10.5, ink, false, new Thickness(0));
+                    if (d.Charging || d.Full) Put(d.Full ? "\uE73E" : "\uE945", 3, 8, _dim, true, new Thickness(3, 0, 0, 0));
+                }
+                sp.Children.Add(g);
+            }
+        }
+
         private FrameworkElement MakeElement(Item it, double? maxWidth, out TextBlock textBlock, Cell cell = null)
         {
             textBlock = null;
             if (cell != null) cell.item = it;
             var sp = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
             if (IsRichMedia(it)) BuildMediaContent(it, sp, maxWidth, out textBlock, cell);
+            else if (it.batteries != null) BuildBatteryContent(it.batteries, sp);
             else
             {
                 if (it.glyph != null)
@@ -872,7 +960,7 @@ namespace IslandBar
             };
             if (cell != null) cell.box = b;
             b.MouseEnter += (s, e) => b.Background = _hover;
-            b.MouseLeave += (s, e) => b.Background = Brushes.Transparent;
+            b.MouseLeave += (s, e) => { if (!ReferenceEquals(_drag.Dragging, b)) b.Background = Brushes.Transparent; };
             b.MouseLeftButtonUp += (s, e) =>
             {
                 e.Handled = true;
