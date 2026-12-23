@@ -66,7 +66,7 @@ if (Want 'baseshots') {
     if (-not $p.WaitForExit(400000)) { Stop-Process $p -Force }
 }
 if (Want 'shots') {
-    New-Settings @{}
+    New-Settings @{ WeatherAuto = $false }    # 不要跳出 Windows 的「允許定位」視窗：它會蓋住整個畫面、擋住滑鼠
     $p = Start-Process -FilePath $newExe -ArgumentList '--shot', $res -PassThru
     if (-not $p.WaitForExit(400000)) { Stop-Process $p -Force; 'timeout' | Out-File (Join-Path $res 'timeout.txt') }
 }
