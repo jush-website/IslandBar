@@ -45,7 +45,7 @@ namespace IslandBar
             panel.PreviewMouseLeftButtonDown += OnDown;
             panel.PreviewMouseMove += OnMove;
             panel.PreviewMouseLeftButtonUp += OnUp;
-            panel.LostMouseCapture += (s, e) => { if (ReferenceEquals(e.OriginalSource, _panel)) Cancel(); };
+            panel.LostMouseCapture += (s, e) => { if (ReferenceEquals(e.OriginalSource, _panel)) Cancel("滑鼠被別的視窗拿走"); };
         }
 
         /// <summary>按著或正在拖：這時候不要重排畫面</summary>
@@ -55,25 +55,26 @@ namespace IslandBar
 
         private void OnDown(object sender, MouseButtonEventArgs e)
         {
-            if (_item != null) Cancel();
+            if (_item != null) Cancel("又按了一次");
+            _down = e.GetPosition(_panel);
             var hit = e.OriginalSource as DependencyObject;
             var el = _panel.Children.OfType<FrameworkElement>().FirstOrDefault(c => _movable(c) && Within(hit, c));
             if (el == null || !_canStart(el, hit)) return;
             // SubTree：裡面的小按鈕（上一首、播放）照樣點得到，游標跑到外面時也還收得到移動
-            if (!Mouse.Capture(_panel, CaptureMode.SubTree)) return;
+            if (!Mouse.Capture(_panel, CaptureMode.SubTree)) { LastCancel = "抓不到滑鼠"; return; }
             _item = el;
-            _start = Along(e.GetPosition(_panel));
+            _start = Along(_down);
         }
 
         private void OnMove(object sender, MouseEventArgs e)
         {
             if (_item == null) return;
-            if (e.LeftButton != MouseButtonState.Pressed) { Cancel(); return; }
+            if (e.LeftButton != MouseButtonState.Pressed) { Cancel("左鍵沒有按著"); return; }
             double delta = Along(e.GetPosition(_panel)) - _start;
             if (!_active)
             {
-                if (Math.Abs(delta) < Math.Max(4, SystemParameters.MinimumHorizontalDragDistance)) return;
-                if (!Begin()) { Cancel(); return; }
+                if (Math.Abs(delta) < Threshold) return;
+                if (!Begin()) { Cancel("畫面剛重排"); return; }
             }
             // 不拖出這一條的頭尾
             var mine = _slots[_from].slot;
@@ -93,7 +94,12 @@ namespace IslandBar
 
         private void OnUp(object sender, MouseButtonEventArgs e)
         {
-            if (_item == null) return;
+            if (_item == null)
+            {
+                // 拖到一半被打斷：放開時不要當成點擊
+                if (Math.Abs(Along(e.GetPosition(_panel)) - Along(_down)) >= Threshold) e.Handled = true;
+                return;
+            }
             bool active = _active;
             int from = _from, to = _to;
             Reset();
@@ -103,9 +109,15 @@ namespace IslandBar
             _ended?.Invoke();
         }
 
-        public void Cancel()
+        /// <summary>上一次為什麼中斷（自動測試、查問題用）</summary>
+        internal string LastCancel = "";
+        private Point _down;
+        private static double Threshold => Math.Max(4, SystemParameters.MinimumHorizontalDragDistance);
+
+        public void Cancel(string why = "")
         {
             if (_item == null) return;
+            LastCancel = why + (_active ? "（拖曳中）" : "（剛按下）");
             bool active = _active;
             Reset();
             if (active) _ended?.Invoke();

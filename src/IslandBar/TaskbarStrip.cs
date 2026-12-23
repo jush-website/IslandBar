@@ -312,7 +312,7 @@ namespace IslandBar
             bool hide = r == null || _w.DebugFullscreenHidden || _barHidden;
             if (hide)
             {
-                _drag.Cancel();
+                _drag.Cancel(r == null ? "工作列位置變了" : _barHidden ? "工作列藏起來" : "全螢幕");
                 if (IsVisible) Hide();
                 _debugState = () => "hidden: " + (_region == null ? "沒有空間或找不到工作列" : _w.DebugFullscreenHidden ? "全螢幕" : "工作列自動隱藏中");
                 return;
@@ -756,6 +756,7 @@ namespace IslandBar
 
         /// <summary>自動測試：現在畫出來的項目（由左到右）、第 i 個的中心在螢幕哪裡（實體像素）</summary>
         internal List<string> DebugIds => _cells.Select(c => c.wanted).ToList();
+        internal string DebugDragCancel { get => _drag.LastCancel; set => _drag.LastCancel = value; }
         internal double DebugWidth(int i) => LayoutInformation.GetLayoutSlot(_cells[i].box).Width * VisualTreeHelper.GetDpi(this).DpiScaleX;
         internal Point DebugCenter(int i) => _cells[i].box.PointToScreen(new Point(_cells[i].box.ActualWidth / 2, _cells[i].box.ActualHeight / 2));
 

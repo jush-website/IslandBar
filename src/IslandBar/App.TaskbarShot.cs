@@ -68,6 +68,22 @@ namespace IslandBar
                 Check("再快速拖回來", Now() == start && _window.IslandVisual.Visibility != Visibility.Visible);
                 await Drag(last, 0, 10, null);
                 Check("最後一個拖到最前面，看得到的項目沒有少", strip.DebugIds.OrderBy(x => x).SequenceEqual(start.Split(',').OrderBy(x => x)) && Now() != start);
+                // 連續拖很多次：偶爾拖不動、被當成點擊，用起來會很煩
+                int bad = 0;
+                var rnd = new Random(7);
+                for (int k = 0; k < 40; k++)
+                {
+                    var ids = strip.DebugIds;
+                    int f = rnd.Next(ids.Count), t = (f + 1 + rnd.Next(ids.Count - 1)) % ids.Count;
+                    var expect = ids.ToList(); expect.RemoveAt(f); expect.Insert(t, ids[f]);
+                    strip.DebugDragCancel = "";
+                    await Drag(f, t, 2 + rnd.Next(14), null);
+                    if (strip.DebugIds.SequenceEqual(expect) && _window.IslandVisual.Visibility != Visibility.Visible) continue;
+                    bad++;
+                    log.AppendLine($"  第 {k + 1} 次 {f}→{t}：應該是 {string.Join(",", expect)}，結果 {Now()}，動態島 {_window.IslandVisual.Visibility}，中斷：{strip.DebugDragCancel}");
+                    ShotCursor(5, 5); _window.DebugCompact(); await Task.Delay(700);
+                }
+                Check($"連續拖 40 次，失敗 {bad} 次", bad == 0);
                 var p = strip.DebugCenter(strip.DebugIds.IndexOf(third));
                 ShotCursor((int)p.X, (int)p.Y); await Task.Delay(200);
                 string beforeClick = Now();
