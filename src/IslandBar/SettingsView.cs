@@ -484,7 +484,7 @@ namespace IslandBar
             tb.Children.Add(maxW);
 
             tb.Children.Add(Heading("顯示什麼（上面的優先）", 14));
-            tb.Children.Add(Note("在工作列上直接按住左鍵拖曳就能換位置，不用來這裡調。這裡可以拖右邊的把手 ⠿ 換順序，順序也決定空間不夠時誰先顯示。"));
+            tb.Children.Add(Note("在工作列上按住左鍵拖曳就能換位置。這裡也可以拖右邊的 ⠿；在這裡調的順序，也決定空間不夠時誰先顯示。"));
             var list = new StackPanel();
             void BuildList()
             {

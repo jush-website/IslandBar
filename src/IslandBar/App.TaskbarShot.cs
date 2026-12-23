@@ -45,11 +45,12 @@ namespace IslandBar
                 async Task Drag(int from, int to, int steps, string shot)
                 {
                     var a = strip.DebugCenter(from);
-                    var b = strip.DebugCenter(to);
-                    int over = to > from ? 14 : -14;   // 稍微拖過頭一點
+                    // 要跨過的那幾個加起來多寬，就拖多遠（多一點點，手不會剛好）
+                    double far = Enumerable.Range(Math.Min(from, to), Math.Abs(to - from) + 1).Where(i => i != from).Sum(i => strip.DebugWidth(i)) + 5;
+                    if (to < from) far = -far;
                     ShotCursor((int)a.X, (int)a.Y); await Task.Delay(250);
                     ShotMouse(0x0002, 0, 0, 0, UIntPtr.Zero); await Task.Delay(60);
-                    for (int i = 1; i <= steps; i++) { ShotCursor((int)(a.X + (b.X + over - a.X) * i / steps), (int)a.Y); await Task.Delay(25); }
+                    for (int i = 1; i <= steps; i++) { ShotCursor((int)(a.X + far * i / steps), (int)a.Y); await Task.Delay(25); }
                     if (shot != null) { await Task.Delay(1300); Shot(shot); }   // 停一下：每秒的更新不能把拖到一半的弄掉
                     ShotMouse(0x0004, 0, 0, 0, UIntPtr.Zero); await Task.Delay(500);
                 }
@@ -76,6 +77,39 @@ namespace IslandBar
                 ShotCursor(5, 5);
                 _window.DebugCompact();
                 await Task.Delay(700);
+
+                // 設定頁的清單：拖把手換順序；在工作列上拖，清單也要跟著換
+                OpenSettings("appearance", "顯示什麼");
+                await Task.Delay(1500);
+                System.Collections.Generic.List<FrameworkElement> Grips()
+                {
+                    var found = new System.Collections.Generic.List<FrameworkElement>();
+                    void Walk(DependencyObject d)
+                    {
+                        if (d is System.Windows.Controls.Border { Tag: "grip" } g) found.Add(g);
+                        for (int i = 0; i < System.Windows.Media.VisualTreeHelper.GetChildrenCount(d); i++) Walk(System.Windows.Media.VisualTreeHelper.GetChild(d, i));
+                    }
+                    Walk(_hub.CurrentContent);
+                    return found;
+                }
+                string Shown() => string.Join(",", Grips().Select(g => { DependencyObject d = g; while (d != null && !(d is System.Windows.Controls.StackPanel { Tag: string })) d = System.Windows.Media.VisualTreeHelper.GetParent(d); return (d as FrameworkElement)?.Tag as string; }));
+                var before = _settings.TaskbarItems.ToList();
+                var grips = Grips();
+                var g0 = grips[0].PointToScreen(new Point(13, 13));
+                var g1 = grips[1].PointToScreen(new Point(13, 13));
+                ShotCursor((int)g0.X, (int)g0.Y); await Task.Delay(250);
+                ShotMouse(0x0002, 0, 0, 0, UIntPtr.Zero); await Task.Delay(60);
+                for (int i = 1; i <= 12; i++) { ShotCursor((int)g0.X, (int)(g0.Y + (g1.Y - g0.Y) * i / 12)); await Task.Delay(25); }
+                await Task.Delay(300);
+                Save(_hub.CurrentContent, Path.Combine(dir, "settings-dragging.png"));
+                ShotMouse(0x0004, 0, 0, 0, UIntPtr.Zero); await Task.Delay(1500);
+                var want = before.ToList(); (want[0], want[1]) = (want[1], want[0]);
+                Check("設定清單：第 1 個拖到第 2 個，" + Shown(), _settings.TaskbarItems.SequenceEqual(want) && Shown() == string.Join(",", want) && _settings.TaskbarPriority.Count == 0);
+                await Drag(0, 1, 10, null);
+                Check("在工作列上拖，設定清單跟著換，" + Shown(), !_settings.TaskbarItems.SequenceEqual(want) && Shown() == string.Join(",", _settings.TaskbarItems));
+                ShotCursor(5, 5);
+                _hub.Hide();
+                await Task.Delay(500);
             }
             catch (Exception ex) { log.AppendLine("✗ 拖曳測試：" + ex); }
             finally

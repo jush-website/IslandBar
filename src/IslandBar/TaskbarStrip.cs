@@ -7,6 +7,7 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
@@ -755,6 +756,7 @@ namespace IslandBar
 
         /// <summary>自動測試：現在畫出來的項目（由左到右）、第 i 個的中心在螢幕哪裡（實體像素）</summary>
         internal List<string> DebugIds => _cells.Select(c => c.wanted).ToList();
+        internal double DebugWidth(int i) => LayoutInformation.GetLayoutSlot(_cells[i].box).Width * VisualTreeHelper.GetDpi(this).DpiScaleX;
         internal Point DebugCenter(int i) => _cells[i].box.PointToScreen(new Point(_cells[i].box.ActualWidth / 2, _cells[i].box.ActualHeight / 2));
 
         /// <summary>自動測試：用假的項目（很長的歌名、行程、輪播額度、天氣、網速、對話鈕）排排看，回報每一項多寬</summary>
