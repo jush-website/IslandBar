@@ -484,6 +484,7 @@ namespace IslandBar
             tb.Children.Add(maxW);
 
             tb.Children.Add(Heading("顯示什麼（上面的優先）", 14));
+            tb.Children.Add(Note("在工作列上直接按住左鍵拖曳就能換位置，不用來這裡調。這裡可以拖右邊的把手 ⠿ 換順序，順序也決定空間不夠時誰先顯示。"));
             var list = new StackPanel();
             void BuildList()
             {
@@ -494,6 +495,8 @@ namespace IslandBar
                 {
                     var def = TaskbarStrip.AllItems.First(a => a.id == id);
                     bool on = chosen.Contains(id);
+                    var block = new StackPanel { Background = Brushes.Transparent, Tag = on ? id : null };   // 一項（含底下的「最寬」）一起拖
+                    list.Children.Add(block);
                     var row = new DockPanel { Margin = new Thickness(0, 2, 0, 2) };
                     var btns = new StackPanel { Orientation = Orientation.Horizontal };
                     if (on)
@@ -501,6 +504,11 @@ namespace IslandBar
                         string iid = id;
                         btns.Children.Add(DarkUi.IconButton("\uE70E", "往前", () => { Move(iid, -1); }, 26, 11));
                         btns.Children.Add(DarkUi.IconButton("\uE70D", "往後", () => { Move(iid, 1); }, 26, 11));
+                        btns.Children.Add(new Border
+                        {
+                            Width = 26, Height = 26, Background = Brushes.Transparent, Cursor = Cursors.SizeNS, ToolTip = "按住拖曳換順序", Tag = "grip",
+                            Child = new TextBlock { Text = "⠿", FontSize = 14, Foreground = Dim, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center }
+                        });
                     }
                     DockPanel.SetDock(btns, Dock.Right);
                     row.Children.Add(btns);
@@ -511,11 +519,12 @@ namespace IslandBar
                         l.Remove(cid);
                         if (v) l.Add(cid);
                         S.TaskbarItems = l;
+                        if (S.TaskbarPriority?.Count > 0) { var pr = S.TaskbarPriority.Where(x => x != cid).ToList(); if (v) pr.Add(cid); S.TaskbarPriority = pr; }
                         Changed();
                         Dispatcher.BeginInvoke(new Action(BuildList));
                     });
                     row.Children.Add(cb);
-                    list.Children.Add(row);
+                    block.Children.Add(row);
                     // 文字會變長的項目（歌名、行程、輪播的額度）可以設最寬
                     if (on && id is "media" or "next" or "quota" && !(id == "quota" && S.TaskbarQuotaMode == "all"))
                     {
@@ -530,20 +539,31 @@ namespace IslandBar
                         var wrow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(26, 0, 0, 6) };
                         wrow.Children.Add(new TextBlock { Text = "最寬", FontSize = 11.5, Foreground = Dim, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 2, 8, 0) });
                         wrow.Children.Add(seg);
-                        list.Children.Add(wrow);
+                        block.Children.Add(wrow);
                     }
                 }
             }
-            void Move(string id, int dir)
+            void Reorder(int from, int to)
             {
-                var l = (S.TaskbarItems ?? new List<string>()).ToList();
-                int i = l.IndexOf(id), j = i + dir;
-                if (i < 0 || j < 0 || j >= l.Count) return;
-                (l[i], l[j]) = (l[j], l[i]);
-                S.TaskbarItems = l;
+                var shown = list.Children.OfType<FrameworkElement>().Select(c => c.Tag as string).Where(x => x != null).ToList();
+                if (from < 0 || to < 0 || from >= shown.Count || to >= shown.Count) return;
+                S.TaskbarItems = TaskbarOrder.Move(S.TaskbarItems, shown, from, to);
+                S.TaskbarPriority = new List<string>();   // 在這裡調：順序就是優先順序
                 Changed();
                 BuildList();
             }
+            void Move(string id, int dir)
+            {
+                int i = list.Children.OfType<FrameworkElement>().Select(c => c.Tag as string).ToList().IndexOf(id);
+                Reorder(i, i + dir);
+            }
+            _ = new DragReorder(list, horizontal: false, Reorder,
+                canStart: (_, hit) => { for (var d = hit; d is Visual && !ReferenceEquals(d, list); d = VisualTreeHelper.GetParent(d)) if (d is Border { Tag: "grip" }) return true; return false; },
+                movable: c => c.Tag is string);
+            // 在工作列上拖過：這裡的清單跟著換
+            Action sync = () => BuildList();
+            list.Loaded += (s, e) => { TaskbarStrip.OrderChanged -= sync; TaskbarStrip.OrderChanged += sync; };
+            list.Unloaded += (s, e) => TaskbarStrip.OrderChanged -= sync;
             BuildList();
             tb.Children.Add(list);
             tb.Children.Add(Check("網速、CPU 用上下兩行顯示（比較窄，可以放更多東西）", S.TaskbarStacked, v => { S.TaskbarStacked = v; Changed(); }));
@@ -554,7 +574,7 @@ namespace IslandBar
                 S.TaskbarQuotaMode == "all" ? 1 : S.TaskbarQuotaMode == "top" ? 2 : 0,
                 v => { S.TaskbarQuotaMode = v == 1 ? "all" : v == 2 ? "top" : "rotate"; Changed(); })));
             tb.Children.Add(Note("「全部」放不下時會自動改成輪播。滑鼠移到上面可以看到每一項和多久後重置，點一下打開 AI 額度列表。"));
-            tb.Children.Add(Note("沒有資料的項目（沒在播歌、今天沒行程、沒有計時）會自動不顯示。點項目會從工作列往上打開對應的那一頁；正在播放：⏮ ⏯ ⏭ 上一首／播放暫停／下一首、點歌名打開音樂。把檔案拖到工作列這一條上可以轉格式。在那一條上按右鍵回到這裡。"));
+            tb.Children.Add(Note("沒有資料的項目（沒在播歌、今天沒行程、沒有計時）會自動不顯示。點項目會從工作列往上打開對應的那一頁；正在播放：⏮ ⏯ ⏭ 上一首／播放暫停／下一首、點歌名打開音樂。把檔案拖到工作列這一條上可以轉格式。按住左鍵拖曳可以換位置；在那一條上按右鍵回到這裡。"));
 
             bool customText = ColorPicker.TryParse(S.TaskbarTextColor, out var tcol);
             var picker = new ColorPicker(customText ? tcol : Colors.White, c => { S.TaskbarTextColor = ColorPicker.Hex(c); Changed(); }, Fg, Dim, DarkUi.Field) { Visibility = customText ? Visibility.Visible : Visibility.Collapsed };

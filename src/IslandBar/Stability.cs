@@ -126,6 +126,7 @@ namespace IslandBar
                         var op = _curOp;
                         long opSec = op != null ? (Environment.TickCount64 - Interlocked.Read(ref _curOpStart)) / 1000 : 0;
                         Log.Write($"Watchdog: UI 已經 {silent / 1000} 秒沒有回應；正在執行：{DescribeOp(op)}" + (op != null ? $"（{opSec} 秒）" : "") + (Perf.Step is string step ? $"；做到：{step}" : ""));
+                        Services.SlowPc.Stuck(silent);
                     }
                     // 電腦睡眠喚醒時 TickCount 會跳，所以要連續超過才算
                     if (silent > 45000)
