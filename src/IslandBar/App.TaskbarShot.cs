@@ -13,6 +13,70 @@ namespace IslandBar
         [DllImport("user32.dll", EntryPoint = "SetCursorPos")] private static extern bool ShotCursor(int x, int y);
         [DllImport("user32.dll", EntryPoint = "mouse_event")] private static extern void ShotMouse(uint flags, int dx, int dy, uint data, UIntPtr extra);
 
+        /// <summary>自動測試：真的把 CPU 吃滿，看動態島有沒有說對是誰、點下去有沒有開工作管理員</summary>
+        private async Task SlowPcShots(string dir, StringBuilder log)
+        {
+            var hogs = new System.Collections.Generic.List<System.Diagnostics.Process>();
+            var oldIgnore = _settings.SlowPcIgnore;
+            var taskmgrs = System.Diagnostics.Process.GetProcessesByName("Taskmgr").Select(x => x.Id).ToHashSet();
+            Services.SlowPc.Culprit found = null;
+            string balloon = null;
+            int count = 0;
+            void OnFound(Services.SlowPc.Culprit c) { found = c; count++; }
+            void OnBalloon(string t) => balloon = t;
+            Services.SlowPc.Found += OnFound;
+            _window.SlowPcRaised += OnBalloon;
+            try
+            {
+                Services.SlowPc.WarmupMs = 0;
+                _window.DebugCompact();
+                ShotCursor(5, 5);
+                for (int i = 0; i < Environment.ProcessorCount + 1; i++)
+                    hogs.Add(System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("powershell.exe", "-NoProfile -Command \"$t=[Environment]::TickCount; while([Environment]::TickCount - $t -lt 150000){}\"") { UseShellExecute = false, CreateNoWindow = true }));
+                var sw = System.Diagnostics.Stopwatch.StartNew();
+                while (found == null && sw.Elapsed.TotalSeconds < 110) await Task.Delay(200);
+                await Task.Delay(900);
+                log.AppendLine($"{(found?.Name == "powershell" ? "✓" : "✗")} CPU 吃滿 {sw.Elapsed.TotalSeconds:0} 秒後：{found?.Text ?? "沒有說"}（{found?.Why}）");
+                bool visible = _window.IslandVisual.Visibility == Visibility.Visible;
+                log.AppendLine($"{(visible && balloon == null ? "✓" : "✗")} 動態島有跳出來：{_window.IslandVisual.Visibility}，Windows 通知 {balloon ?? "沒有用"}");
+                var sb = System.Windows.Forms.Screen.PrimaryScreen.Bounds;
+                using (var bmp = new System.Drawing.Bitmap(sb.Width, 220))
+                {
+                    using (var gfx = System.Drawing.Graphics.FromImage(bmp)) gfx.CopyFromScreen(sb.Left, sb.Bottom - 220, 0, 0, bmp.Size);
+                    bmp.Save(Path.Combine(dir, "slowpc-notice.png"), System.Drawing.Imaging.ImageFormat.Png);
+                }
+                if (visible)
+                {
+                    var isl = _window.IslandVisual;
+                    var at = isl.PointToScreen(new Point(isl.ActualWidth / 2, isl.ActualHeight / 2));
+                    ShotCursor((int)at.X, (int)at.Y); await Task.Delay(300);
+                    ShotMouse(0x0002, 0, 0, 0, UIntPtr.Zero); await Task.Delay(60); ShotMouse(0x0004, 0, 0, 0, UIntPtr.Zero);
+                    System.Diagnostics.Process tm = null;
+                    for (int i = 0; i < 100 && tm == null; i++) { await Task.Delay(200); tm = System.Diagnostics.Process.GetProcessesByName("Taskmgr").FirstOrDefault(x => !taskmgrs.Contains(x.Id)); }
+                    log.AppendLine($"{(tm != null ? "✓" : "✗")} 點提示會開工作管理員");
+                    try { tm?.Kill(); } catch { }
+                }
+                ShotCursor(5, 5);
+                await Task.Delay(20000);
+                log.AppendLine($"{(count == 1 ? "✓" : "✗")} CPU 還是滿的，沒有一直重複說（共 {count} 次）");
+                foreach (var h in hogs) try { h.Kill(); } catch { }
+                OpenSettings("notify", "電腦變慢");
+                await Task.Delay(1800);
+                Save(_hub.CurrentContent, Path.Combine(dir, "settings-slowpc.png"));
+                _hub.Hide();
+            }
+            catch (Exception ex) { log.AppendLine("✗ 電腦變慢測試：" + ex); }
+            finally
+            {
+                Services.SlowPc.Found -= OnFound;
+                _window.SlowPcRaised -= OnBalloon;
+                foreach (var h in hogs) { try { if (!h.HasExited) h.Kill(); } catch { } h.Dispose(); }
+                _settings.SlowPcIgnore = oldIgnore;
+                _window.DebugCompact();
+                await Task.Delay(500);
+            }
+        }
+
         /// <summary>自動測試：工作列上真的用滑鼠拖曳換位置、點一下還是點擊；1～5 個裝置的電量各拍一張</summary>
         private async Task TaskbarDragShots(string dir, StringBuilder log)
         {
