@@ -108,6 +108,7 @@ namespace IslandBar
             };
             try
             {
+                SlowPc.Found += c => Dispatcher.BeginInvoke(new Action(() => OnSlowPc(c)));
                 _net.Updated += () => Dispatcher.BeginInvoke(new Action(UpdateCompactStatus));
                 _net.OnlineChanged += (off, dur) => Dispatcher.BeginInvoke(new Action(() => OnNetOnlineChanged(off, dur)));
                 _net.ConnectionChanged += name => Dispatcher.BeginInvoke(new Action(() =>
@@ -156,6 +157,34 @@ namespace IslandBar
             BuildBatteryBar();
             UpdateChatFab();
         }
+
+        // ================================================================
+        //  電腦變慢：說是哪個程式造成的
+        // ================================================================
+
+        private readonly SlowPc.Gate _slowGate = new SlowPc.Gate();
+        /// <summary>動態島現在看不到（隱藏、全螢幕、正在用展開的面板）：改用 Windows 通知</summary>
+        public event Action<string> SlowPcRaised;
+
+        private void OnSlowPc(SlowPc.Culprit c)
+        {
+            if (!_settings.SlowPcNotify) return;
+            if (_settings.SlowPcIgnore?.Contains(c.Name, StringComparer.OrdinalIgnoreCase) == true) return;
+            // 全螢幕玩遊戲、看影片時 CPU 高很正常：只有整台卡住、記憶體快滿才說
+            if (_fullscreenHidden && c.Why == SlowPc.Reason.Cpu) return;
+            if (!_slowGate.Pass(Environment.TickCount64, c.Name)) return;
+            if (_focusPhase == FocusPhase.Focus) { _focusMissed++; return; }
+            if (_userHidden || _fullscreenHidden || _mode == IslandMode.Expanded || _mode == IslandMode.Wheel || _mode == IslandMode.Voice)
+            {
+                SlowPcRaised?.Invoke(c.Text);
+                return;
+            }
+            Peek(TimeSpan.FromSeconds(10));
+            ShowHud(GWarn, null, null, c.Text + "（點這裡處理）", TimeSpan.FromSeconds(10));
+            _hudClick = OpenTaskManager;
+        }
+
+        public static void OpenTaskManager() => Shell.Open("taskmgr.exe");
 
         // ================================================================
         //  網路狀態

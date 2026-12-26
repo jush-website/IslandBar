@@ -98,6 +98,11 @@ namespace IslandBar
         /// <summary>「下載」資料夾有檔案下載完成時提示</summary>
         public bool DownloadNotify { get; set; } = true;
 
+        /// <summary>電腦變慢時，提示是哪個程式造成的</summary>
+        public bool SlowPcNotify { get; set; } = true;
+        /// <summary>這些程式不提醒（例如訓練用的 python；程式名稱，不含 .exe）</summary>
+        public List<string> SlowPcIgnore { get; set; } = new List<string>();
+
         /// <summary>這些程式有新通知時，動態島跑彩虹邊框（程式名稱，不含 .exe）</summary>
         public bool RgbNotify { get; set; } = true;
         public List<string> RgbApps { get; set; } = new List<string> { "LINE" };

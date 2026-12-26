@@ -67,6 +67,11 @@ namespace IslandBar
                 _balloonLoginAction = action;
             };
             _window.DeviceBatteryLow += text => Balloon("IslandBar · 電量", text, Forms.ToolTipIcon.Warning);
+            _window.SlowPcRaised += text =>
+            {
+                Balloon("IslandBar · 電腦變慢了", text + "。點這裡開工作管理員。", Forms.ToolTipIcon.Warning);
+                _balloonClick = MainWindow.OpenTaskManager;
+            };
             _window.TrainingFinished += text =>
                 Balloon("IslandBar · GPU", text, Forms.ToolTipIcon.Info);
             _window.OpenRadarRequested += OpenWindy;
@@ -294,6 +299,13 @@ namespace IslandBar
             _tray.DoubleClick += (s, e) => _window?.ToggleUserHidden();
             _tray.BalloonTipClicked += async (s, e) =>
             {
+                if (_balloonClick != null)
+                {
+                    var click = _balloonClick;
+                    _balloonClick = null;
+                    click();
+                    return;
+                }
                 if (_balloonOpenReleases)
                 {
                     _balloonOpenReleases = false;
@@ -613,8 +625,12 @@ namespace IslandBar
             catch (Exception ex) { Log.Error("Update.MsiLog", ex); }
         }
 
+        /// <summary>點目前這則 Windows 通知要做的事</summary>
+        private Action _balloonClick;
+
         private void Balloon(string title, string text, Forms.ToolTipIcon icon)
         {
+            _balloonClick = null;
             _balloonLoginAction = null;
             _balloonOpenReleases = false;
             try { _tray?.ShowBalloonTip(5000, title, text, icon); } catch { }

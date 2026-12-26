@@ -760,6 +760,48 @@ namespace IslandBar
             p.Children.Add(Check("耳機等播放裝置連上／中斷時提示", S.DeviceConnectHud, v => { S.DeviceConnectHud = v; Changed(); }));
             p.Children.Add(Check("麥克風／鏡頭使用中指示燈", S.MicCamIndicator, v => { S.MicCamIndicator = v; Changed(); }));
 
+            BuildSlowPc(p);
+        }
+
+        private void BuildSlowPc(StackPanel p)
+        {
+            p.Children.Add(Heading("電腦變慢", 20));
+            p.Children.Add(Note("CPU 連續 1 分鐘超過 90%、記憶體快滿、或整台電腦卡住時，直接說是哪個程式造成的，點提示會開工作管理員。同一個程式一小時最多說一次；全螢幕時不會因為 CPU 高跳出來。"));
+            p.Children.Add(Check("電腦變慢時，提示是哪個程式造成的", S.SlowPcNotify, v => { S.SlowPcNotify = v; Changed(); }));
+
+            var ignore = new TextBox { Margin = new Thickness(0, 6, 0, 0), Padding = new Thickness(6, 4, 6, 4) };
+            void ShowIgnore() => ignore.Text = string.Join(", ", S.SlowPcIgnore ?? new List<string>());
+            ShowIgnore();
+            ignore.LostFocus += (s, e) =>
+            {
+                S.SlowPcIgnore = ignore.Text.Split(new[] { ',', '，', ';' }, StringSplitOptions.RemoveEmptyEntries)
+                    .Select(a => a.Trim().Replace(".exe", "", StringComparison.OrdinalIgnoreCase)).Where(a => a.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+                Changed();
+            };
+
+            var last = Services.SlowPc.Last;
+            p.Children.Add(Note(last == null ? "這次開機後還沒有發生過。" : $"最近一次 {last.At:M/d HH:mm}：{last.Text}"));
+            var row = new WrapPanel { Margin = new Thickness(0, 4, 0, 0) };
+            if (last != null && S.SlowPcIgnore?.Contains(last.Name, StringComparer.OrdinalIgnoreCase) != true)
+            {
+                var mute = MakeButton($"以後不提醒 {last.Name}", false);
+                mute.Margin = new Thickness(0, 0, 8, 0);
+                mute.Click += (s, e) =>
+                {
+                    (S.SlowPcIgnore ??= new List<string>()).Add(last.Name);
+                    ShowIgnore();
+                    Changed();
+                    mute.IsEnabled = false;
+                    mute.Content = "已經加到下面的清單";
+                };
+                row.Children.Add(mute);
+            }
+            var tm = MakeButton("開工作管理員", false);
+            tm.Margin = new Thickness(0);
+            tm.Click += (s, e) => MainWindow.OpenTaskManager();
+            row.Children.Add(tm);
+            p.Children.Add(row);
+            p.Children.Add(Labeled("不提醒的程式（逗號分開，例如 python, blender）", ignore));
         }
 
         // ================================================================
