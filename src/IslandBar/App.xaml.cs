@@ -70,7 +70,7 @@ namespace IslandBar
             _window.SlowPcRaised += text =>
             {
                 Balloon("IslandBar · 電腦變慢了", text + "。點這裡開工作管理員。", Forms.ToolTipIcon.Warning);
-                _balloonClick = MainWindow.OpenTaskManager;
+                _balloonClick = global::IslandBar.MainWindow.OpenTaskManager;
             };
             _window.TrainingFinished += text =>
                 Balloon("IslandBar · GPU", text, Forms.ToolTipIcon.Info);
