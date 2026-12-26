@@ -1,0 +1,23 @@
+left: strip=shown x=6 y=720 w=264 h=48 region=6-281 items=3/12[next,cpu,net,battery,energy,quota,weather,chat,calendar,clip,quick,settings] want=[timer,media,next,cpu,net,battery,energy,quota,weather,chat,calendar,clip,quick,settings] uia dpi=96 bar=0-1024 icons=287-732 tray=790 widgets=0 islandVisible=Hidden
+right: strip=shown x=17 y=720 w=264 h=48 region=6-281 items=3/12[next,cpu,net,battery,energy,quota,weather,chat,calendar,clip,quick,settings] want=[timer,media,next,cpu,net,battery,energy,quota,weather,chat,calendar,clip,quick,settings] uia（系統匣旁沒空間，改放左邊） dpi=96 bar=0-1024 icons=287-732 tray=790 widgets=0 islandVisible=Hidden
+拖曳前：battery,cpu,music,net
+✓ 第 1 個往右拖到第 3 個：cpu,music,battery,net｜優先 battery,cpu,music,net,energy,clip,settings｜動態島 Hidden
+✓ 再快速拖回來：battery,cpu,music,net｜優先 battery,cpu,music,net,energy,clip,settings｜動態島 Hidden
+✓ 最後一個拖到最前面，看得到的項目沒有少：net,battery,cpu,music｜優先 battery,cpu,music,net,energy,clip,settings｜動態島 Hidden
+✓ 連續拖 120 次，失敗 0 次：music,battery,net,cpu｜優先 battery,cpu,music,net,energy,clip,settings｜動態島 Hidden
+✓ 點一下（手抖 2 px）還是打開：music,battery,net,cpu｜優先 battery,cpu,music,net,energy,clip,settings｜動態島 Visible
+✓ 設定清單：第 1 個拖到第 2 個，battery,music,net,cpu,energy,clip,settings：battery,music,net,clip,settings｜優先 ｜動態島 Hidden
+✓ 在工作列上拖，設定清單跟著換，music,battery,net,cpu,energy,clip,settings：music,battery,net,clip,settings｜優先 battery,music,net,cpu,energy,clip,settings｜動態島 Hidden
+✓ CPU 吃滿 59 秒後：powershell×5 用了 95% CPU（Cpu）
+✓ 動態島有跳出來：Visible，Windows 通知 沒有用
+✓ 點提示會開工作管理員
+✓ CPU 還是滿的，沒有一直重複說（共 1 次）
+layout max=200: [埃及人為何要給牛… 99] [08:00 瑋(… 97] total=196
+layout max=300: [埃及人為何要給牛… 102] [08:00 瑋(… 97] [Claude 週… 97] total=296
+layout max=420: [埃及人為何要給牛… 100] [08:00 瑋(… 97] [Claude 週… 97] [☂ 22° 59] [↑ 23K
+↓ … 63] total=416
+layout max=800: [埃及人為何要給牛… 240] [08:00 瑋(… 106] [Claude 週… 148] [☂ 22° 59] [↑ 23K
+↓ … 63] [ 31] total=647
+expand from taskbar: islandVisible=Visible
+collapsed: islandVisible=Hidden
+wheel from taskbar: islandVisible=Visible
