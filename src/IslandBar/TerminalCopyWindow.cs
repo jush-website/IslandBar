@@ -13,41 +13,57 @@ using IslandBar.Services;
 namespace IslandBar
 {
     /// <summary>
-    /// 終端機複製：把終端機／PowerShell 的內容依提示字元切成一塊一塊（每個指令＋它的輸出），
-    /// 勾選要的區塊再複製（只要指令／只要輸出／兩個都要），也可以切到「全文」自由框選。
-    /// 會自動去掉行尾空白、接回被視窗寬度折斷的長行；「安全貼上」先預覽剪貼簿，去掉結尾換行才貼回終端機，不會一貼就執行。
+    /// 終端機複製：把終端機的內容整個列出來，一段一張卡片（一個指令＋輸出，或 Claude Code／Codex 對話裡的一則）。
+    /// 點一段＝複製整段；拖曳＝複製框到的文字；Ctrl／Shift＋點＝多選。看到什麼就複製到什麼。
+    /// 「安全貼上」先預覽剪貼簿，去掉結尾換行才貼回終端機，不會一貼就執行。
     /// </summary>
     public sealed class TerminalCopyWindow : Window
     {
+        /// <summary>畫在文字框裡的一段：從第幾個字到第幾個字</summary>
+        private sealed class Shown
+        {
+            public TerminalBlock b;
+            public int start, end, cmdEnd;   // cmdEnd：指令那一行到哪（沒有指令就等於 start）
+        }
+
         private readonly TerminalText.Result _src;
         private readonly Func<IntPtr, string, System.Threading.Tasks.Task<bool>> _paste;
-        private List<TerminalBlock> _blocks;
-        private readonly List<(TerminalBlock b, CheckBox cb, Border row)> _rows = new List<(TerminalBlock, CheckBox, Border)>();
-        private readonly StackPanel _list = new StackPanel { Margin = new Thickness(0, 0, 8, 0) };
-        private readonly ScrollViewer _scroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
-        private readonly TextBox _full = new TextBox
+        private readonly AppSettings _settings;
+        private List<TerminalBlock> _blocks = new List<TerminalBlock>();
+        private List<Shown> _shown = new List<Shown>();
+        private readonly List<(Shown s, Rect r)> _rects = new List<(Shown, Rect)>();   // 現在看得到的卡片在哪
+        private readonly HashSet<TerminalBlock> _picked = new HashSet<TerminalBlock>();
+        private Shown _hover, _anchor;
+
+        private readonly TextBox _text = new TextBox
         {
-            IsReadOnly = true, AcceptsReturn = true, TextWrapping = TextWrapping.NoWrap, BorderThickness = new Thickness(0), Padding = new Thickness(10),
-            VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, FontSize = 12.5
+            IsReadOnly = true, AcceptsReturn = true, IsUndoEnabled = false, TextWrapping = TextWrapping.Wrap, BorderThickness = new Thickness(0),
+            Padding = new Thickness(16, 12, 16, 12), Background = Brushes.Transparent, FontSize = 12.5, Cursor = Cursors.IBeam,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            IsInactiveSelectionHighlightEnabled = true, SelectionOpacity = 0.4
         };
+        private readonly CardLayer _cards;
+        private readonly StackPanel _chips = new StackPanel { Orientation = Orientation.Horizontal, Visibility = Visibility.Collapsed };
+        private readonly Border _pill;
+        private readonly TextBlock _pillText = new TextBlock { FontSize = 12.5, FontWeight = FontWeights.SemiBold };
         private readonly TextBox _search = new TextBox { Height = 28, VerticalContentAlignment = VerticalAlignment.Center, Padding = new Thickness(8, 0, 8, 0), BorderThickness = new Thickness(1) };
-        private readonly TextBlock _status = new TextBlock { FontSize = 12, VerticalAlignment = VerticalAlignment.Center };
-        private Border _copyBtn;
-        private TextBlock _copyText;
-        private string _what = "both";     // both／cmd／out
-        private bool _unwrap = true, _stripPrompt;
-        private int _lastClicked = -1;
-        private bool _fullMode;
-        private Grid _body;
+        private readonly TextBlock _status = new TextBlock { FontSize = 12, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 0, 12, 0) };
+        private readonly TextBlock _empty = new TextBlock { FontSize = 13, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, IsHitTestVisible = false };
+        private Border _older1;
+        private TextBlock _olderText, _copyText;
+        private Grid _view;
 
         private static readonly FontFamily Mono = new FontFamily("Cascadia Mono, Cascadia Code, Consolas, Microsoft JhengHei UI");
+        private const string Hint = "點一段＝複製整段　　拖曳＝複製框到的文字　　Ctrl＋點＝多選";
 
-        public TerminalCopyWindow(TerminalText.Result src, Func<IntPtr, string, System.Threading.Tasks.Task<bool>> paste)
+        public TerminalCopyWindow(TerminalText.Result src, Func<IntPtr, string, System.Threading.Tasks.Task<bool>> paste, AppSettings settings = null)
         {
             _src = src;
             _paste = paste;
+            _settings = settings;
             Title = "終端機複製 — " + src.App;
-            Width = 760; Height = 600; MinWidth = 520; MinHeight = 360;
+            Width = 920; Height = 680; MinWidth = 560; MinHeight = 360;
+            MaxHeight = Math.Max(360, SystemParameters.WorkArea.Height);
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
             Background = DarkUi.Bg;
             Foreground = DarkUi.Fg;
@@ -56,100 +72,105 @@ namespace IslandBar
             Topmost = true;
             DarkUi.ApplyScrollBarStyle(this);
             SourceInitialized += (s, e) => DarkUi.DarkTitleBar(this);
-            _full.FontFamily = Mono;
-            _full.Background = DarkUi.Panel;
-            _full.Foreground = DarkUi.Fg;
+            _text.FontFamily = Mono;
+            _text.Foreground = DarkUi.Fg;
+            _text.SelectionBrush = DarkUi.Accent;
             _status.Foreground = DarkUi.Dim;
+            _empty.Foreground = DarkUi.Dim;
 
             var root = new Grid { Margin = new Thickness(14, 10, 14, 12) };
             root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
             root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
 
-            // 上排：區塊／全文、搜尋、重新讀取
-            var top = new DockPanel { Margin = new Thickness(0, 0, 0, 10), LastChildFill = true };
-            var modes = new StackPanel { Orientation = Orientation.Horizontal };
-            Border blocksTab = null, fullTab = null;
-            void SetMode(bool full)
-            {
-                _fullMode = full;
-                blocksTab.Background = full ? Brushes.Transparent : DarkUi.Card2;
-                fullTab.Background = full ? DarkUi.Card2 : Brushes.Transparent;
-                _scroll.Visibility = full ? Visibility.Collapsed : Visibility.Visible;
-                _full.Visibility = full ? Visibility.Visible : Visibility.Collapsed;
-                if (full) { _full.Text = TerminalText.Unwrap(_src.Text, _unwrap); _full.Focus(); _full.ScrollToEnd(); }
-                UpdateCopyButton();
-            }
-            blocksTab = Tab("區塊", "依提示字元切好的每個指令", () => SetMode(false));
-            fullTab = Tab("全文", "整個畫面的文字，用滑鼠自由框選，Ctrl＋C 複製", () => SetMode(true));
-            modes.Children.Add(blocksTab);
-            modes.Children.Add(fullTab);
-            DockPanel.SetDock(modes, Dock.Left);
-            top.Children.Add(modes);
-            var reload = DarkUi.IconButton("\uE72C", "重新讀取終端機的內容", Reload, 30, 13);
-            DockPanel.SetDock(reload, Dock.Right);
-            top.Children.Add(reload);
-            var searchHost = new Grid { Margin = new Thickness(12, 0, 6, 0) };
-            var ph = new TextBlock { Text = "搜尋（例如 error）…", Foreground = DarkUi.Faint, IsHitTestVisible = false, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 0, 0), FontSize = 12.5 };
+            // 上排：怎麼用、搜尋
+            var top = new DockPanel { Margin = new Thickness(0, 0, 0, 8), LastChildFill = true };
+            var searchHost = new Grid { Width = 230 };
+            var ph = new TextBlock { Text = "搜尋（例如 error）…", Foreground = DarkUi.Dim, IsHitTestVisible = false, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 0, 0), FontSize = 12.5 };
             _search.TextChanged += (s, e) => { ph.Visibility = _search.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed; Filter(); };
             searchHost.Children.Add(_search);
             searchHost.Children.Add(ph);
+            DockPanel.SetDock(searchHost, Dock.Right);
             top.Children.Add(searchHost);
+            top.Children.Add(new TextBlock { Text = Hint, FontSize = 12.5, Foreground = DarkUi.Fg, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(4, 0, 12, 0), TextTrimming = TextTrimming.CharacterEllipsis });
             root.Children.Add(top);
 
-            // 中間
-            _body = new Grid();
-            Grid.SetRow(_body, 1);
-            _scroll.Content = _list;
-            _body.Children.Add(_scroll);
-            _full.Visibility = Visibility.Collapsed;
-            _body.Children.Add(_full);
-            root.Children.Add(_body);
+            // 中間：卡片畫在下面，文字框蓋在上面（可以跨段拖曳），最上面是滑到的那一段的按鈕
+            _cards = new CardLayer(this);
+            _pill = new Border { Child = _pillText, Background = DarkUi.Accent, CornerRadius = new CornerRadius(12), Padding = new Thickness(12, 4, 12, 5), Visibility = Visibility.Collapsed, IsHitTestVisible = false };
+            _pillText.Foreground = DarkUi.OnAccent;
+            var floating = new Canvas { ClipToBounds = true };
+            floating.Children.Add(_chips);
+            floating.Children.Add(_pill);
+            _view = new Grid { Background = Brushes.Transparent };
+            _view.Children.Add(_cards);
+            _view.Children.Add(_text);
+            _view.Children.Add(_empty);
+            _view.Children.Add(floating);
+            var middle = new DockPanel();
+            _older1 = Button("\uE70E", "", false, ShowOlder);
+            _olderText = (TextBlock)((StackPanel)_older1.Child).Children[1];
+            _older1.HorizontalAlignment = HorizontalAlignment.Center;
+            _older1.Margin = new Thickness(0, 0, 0, 6);
+            DockPanel.SetDock(_older1, Dock.Top);
+            middle.Children.Add(_older1);
+            middle.Children.Add(_view);
+            Grid.SetRow(middle, 1);
+            root.Children.Add(middle);
 
-            // 選項
-            var opts = new WrapPanel { Margin = new Thickness(0, 10, 0, 0) };
-            opts.Children.Add(Segmented(new[] { ("指令＋輸出", "both"), ("只要指令", "cmd"), ("只要輸出", "out") }, _what, v => { _what = v; UpdateCopyButton(); }));
-            opts.Children.Add(Toggle("接回折斷的長行", _unwrap, v => { _unwrap = v; if (_fullMode) _full.Text = TerminalText.Unwrap(_src.Text, _unwrap); }, "視窗太窄時一行會被折成好幾行，複製時接回去"));
-            opts.Children.Add(Toggle("去掉提示字元", _stripPrompt, v => _stripPrompt = v, "複製指令時不要前面的「PS C:\\>」「user@host:~$」"));
-            Grid.SetRow(opts, 2);
-            root.Children.Add(opts);
-
-            // 下排：狀態、安全貼上、複製
+            // 下排：狀態、複製後關閉、安全貼上、重新整理、複製
             var bottom = new DockPanel { Margin = new Thickness(0, 10, 0, 0) };
             var right = new StackPanel { Orientation = Orientation.Horizontal };
             DockPanel.SetDock(right, Dock.Right);
-            var safe = Button("\uE77F", "安全貼上…", false, ShowSafePaste, "先看剪貼簿裡有什麼，去掉結尾換行再貼回終端機（不會一貼就執行）");
-            right.Children.Add(safe);
+            if (_settings != null)
+                right.Children.Add(Toggle("複製後關閉", _settings.TerminalCloseAfterCopy, v => { _settings.TerminalCloseAfterCopy = v; try { _settings.Save(); } catch { } }, "點一段或框選複製後，視窗自己關掉"));
+            right.Children.Add(Button("\uE77F", "安全貼上…", false, ShowSafePaste, "先看剪貼簿裡有什麼，去掉結尾換行再貼回終端機（不會一貼就執行）"));
             var refresh = Button("\uE72C", "重新整理", false, Reload, "重新讀取終端機的內容（F5）");
             refresh.Margin = new Thickness(8, 0, 0, 0);
             right.Children.Add(refresh);
-            _copyBtn = Button("\uE8C8", "複製", true, CopySelected, "Enter");
-            _copyText = (TextBlock)((StackPanel)_copyBtn.Child).Children[1];
-            _copyBtn.Margin = new Thickness(8, 0, 0, 0);
-            right.Children.Add(_copyBtn);
+            var copy = Button("\uE8C8", "複製全部", true, CopyButton, "選了就複製選的，沒選就複製全部（Enter）");
+            _copyText = (TextBlock)((StackPanel)copy.Child).Children[1];
+            copy.Margin = new Thickness(8, 0, 0, 0);
+            right.Children.Add(copy);
             bottom.Children.Add(right);
             bottom.Children.Add(_status);
-            Grid.SetRow(bottom, 3);
+            Grid.SetRow(bottom, 2);
             root.Children.Add(bottom);
 
             Content = root;
-            Loaded += (s, e) => { SetMode(false); Build(); _scroll.ScrollToEnd(); Activate(); };
+            Loaded += (s, e) => { Build(); _text.Focus(); Activate(); };
             PreviewKeyDown += OnKey;
+            _text.AddHandler(ScrollViewer.ScrollChangedEvent, new ScrollChangedEventHandler((s, e) =>
+            {
+                Redraw();
+                // 捲動時滑鼠沒動，但底下已經是另一段了
+                Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    if (_text.IsMouseOver && Mouse.LeftButton == MouseButtonState.Released) SetHover(At(Mouse.GetPosition(_text)));
+                }), System.Windows.Threading.DispatcherPriority.Background);
+            }));
+            _text.SizeChanged += (s, e) => Redraw();
+            _text.SelectionChanged += (s, e) => UpdateCopyButton();
+            _text.PreviewMouseLeftButtonDown += OnDown;
+            _text.PreviewMouseLeftButtonUp += OnUp;
+            _view.PreviewMouseMove += (s, e) => Hover(e);
+            _view.MouseLeave += (s, e) => SetHover(null);
         }
 
         private void OnKey(object sender, KeyEventArgs e)
         {
+            bool ctrl = Keyboard.Modifiers.HasFlag(ModifierKeys.Control);
             if (e.Key == Key.Escape) { Close(); e.Handled = true; return; }
             if (e.Key == Key.F5) { Reload(); e.Handled = true; return; }
-            if (_fullMode || _search.IsKeyboardFocusWithin) return;
-            if (e.Key == Key.Enter) { CopySelected(); e.Handled = true; }
-            else if (e.Key == Key.A && Keyboard.Modifiers.HasFlag(ModifierKeys.Control))
+            if (ctrl && e.Key == Key.F) { _search.Focus(); _search.SelectAll(); e.Handled = true; return; }
+            if (!_text.IsKeyboardFocusWithin) return;   // 在搜尋、安全貼上裡打字
+            if (e.Key == Key.Enter) { CopyButton(); e.Handled = true; }
+            else if (ctrl && (e.Key == Key.C || e.Key == Key.Insert))
             {
-                bool all = _rows.Where(r => r.row.Visibility == Visibility.Visible).All(r => r.cb.IsChecked == true);
-                foreach (var r in _rows) if (r.row.Visibility == Visibility.Visible) r.cb.IsChecked = !all;
                 e.Handled = true;
+                if (!CopyChosen()) SetStatus("先點一段，或拖曳框選要複製的文字", false);
             }
+            else if (ctrl && e.Key == Key.A) ClearPicks();   // 文字框自己會全選
         }
 
         private bool _reloading;
@@ -158,8 +179,7 @@ namespace IslandBar
         {
             if (_reloading) return;
             _reloading = true;
-            _status.Text = "讀取中…";
-            _status.Foreground = DarkUi.Dim;
+            SetStatus("讀取中…", false);
             bool ok = false;
             try
             {
@@ -176,160 +196,322 @@ namespace IslandBar
             finally { _reloading = false; }
             if (!ok)
             {
-                _status.Text = "讀不到終端機的新內容（可能已經關掉或正在忙），下面還是上一次的";
+                SetStatus("讀不到終端機的新內容（可能已經關掉或正在忙），上面還是上一次的", false);
                 _status.Foreground = DarkUi.Warn;
                 return;
             }
             Build();
-            _scroll.ScrollToEnd();
-            if (_fullMode) { _full.Text = TerminalText.Unwrap(_src.Text, _unwrap); _full.ScrollToEnd(); }
-            _status.Text = $"已重新讀取（{DateTime.Now:HH:mm:ss}）";
-            _status.Foreground = DarkUi.AccentText;
+            SetStatus($"已重新讀取（{DateTime.Now:HH:mm:ss}）", true);
+        }
+
+        private void SetStatus(string text, bool good)
+        {
+            _status.Text = text;
+            _status.Foreground = good ? DarkUi.AccentText : DarkUi.Dim;
         }
 
         // ================================================================
-        //  區塊
+        //  內容
         // ================================================================
+
+        private const int FirstChars = 60_000;   // 先畫最近的這麼多字（幾十萬字一次畫會卡好幾秒）
+        private int _limit = FirstChars;
+        private int _older;                      // 前面還有幾段沒畫
 
         private void Build()
         {
-            _blocks = TerminalText.Split(_src.Text);
-            _rows.Clear();
-            _list.Children.Clear();
-            _blocks.RemoveAll(b => b.IsPreamble && b.Output.Count == 0);
-            _checked.Clear();
-            _limit = MaxFirst;
-            Render();
-            if (_blocks.Count == 0)
-                _list.Children.Add(new TextBlock { Text = "終端機裡沒有讀到文字。", Foreground = DarkUi.Dim, Margin = new Thickness(4, 20, 0, 0) });
-            int cmds = _blocks.Count(b => !b.IsPreamble && !b.IsCurrent);
-            _status.Text = cmds > 0 ? $"{cmds} 個指令・點區塊勾選，Shift＋點選一段，Ctrl＋A 全選" + (_older > 0 ? "（只含有顯示的）" : "") : "沒有找到提示字元，整段當成一塊；也可以切到「全文」自由框選";
+            _blocks = TerminalText.Parse(_src.Text);
+            _picked.Clear();
+            _limit = FirstChars;
+            Render(toEnd: true);
+            SetStatus(_blocks.Count == 0 ? "" : $"共 {_blocks.Count} 段", false);
+        }
+
+        private List<TerminalBlock> Matching()
+        {
+            string q = _search.Text.Trim();
+            return q.Length == 0 ? _blocks : _blocks.Where(b => b.FullText.Contains(q, StringComparison.OrdinalIgnoreCase)).ToList();
+        }
+
+        private void Render(bool toEnd)
+        {
+            var all = Matching();
+            // 從最新的往前拿，拿到字數上限為止
+            int from = all.Count, used = 0;
+            var texts = new List<string>();
+            while (from > 0)
+            {
+                string t = Shorten(all[from - 1].FullText);
+                if (from < all.Count && used + t.Length > _limit) break;
+                texts.Add(t);
+                used += t.Length;
+                from--;
+            }
+            texts.Reverse();
+            _older = from;
+
+            var sb = new StringBuilder();
+            _shown = new List<Shown>();
+            for (int i = 0; i < texts.Count; i++)
+            {
+                if (i > 0) sb.Append("\n\n");
+                var b = all[from + i];
+                var s = new Shown { b = b, start = sb.Length };
+                sb.Append(texts[i]);
+                s.end = sb.Length;
+                s.cmdEnd = s.start + (b.Kind == BlockKind.Shell ? b.PromptLine.Length : 0);
+                _shown.Add(s);
+            }
+            _hover = _anchor = null;
+            _chips.Visibility = Visibility.Collapsed;
+            _text.Text = sb.ToString();
+            _older1.Visibility = _older > 0 ? Visibility.Visible : Visibility.Collapsed;
+            _olderText.Text = $"顯示更早的內容（還有 {_older} 段）";
+            _empty.Text = _blocks.Count == 0 ? "終端機裡沒有讀到文字" : all.Count == 0 ? $"找不到「{_search.Text.Trim()}」" : "";
+            UpdateCopyButton();
+            if (toEnd)
+            {
+                _text.UpdateLayout();
+                _text.ScrollToEnd();
+                Dispatcher.BeginInvoke(new Action(() => { _text.ScrollToEnd(); Redraw(); }), System.Windows.Threading.DispatcherPriority.Background);
+            }
+            else Redraw();
+        }
+
+        /// <summary>一段就好幾萬行的：中間不畫，複製整段還是完整的</summary>
+        private static string Shorten(string t)
+        {
+            const int max = 40_000, head = 6_000, tail = 24_000;
+            if (t.Length <= max) return t;
+            int a = t.IndexOf('\n', head), z = t.LastIndexOf('\n', t.Length - tail);
+            if (a < 0 || a > head * 2) a = head;
+            if (z < a || z < t.Length - tail * 2) z = t.Length - tail;
+            int lines = t.AsSpan(a, z - a).Count('\n');
+            return t.Substring(0, a) + $"\n…（中間 {lines} 行沒有顯示；點這一段會複製完整的）…\n" + t.Substring(z).TrimStart('\n');
+        }
+
+        private void ShowOlder()
+        {
+            // 停在原本看的地方：從最後面數第幾個字
+            int first = 0;
+            try { first = _text.GetCharacterIndexFromLineIndex(Math.Max(0, _text.GetFirstVisibleLineIndex())); } catch { }
+            int fromEnd = _text.Text.Length - first;
+            _limit *= 3;
+            Render(toEnd: false);
+            _text.UpdateLayout();
+            try { _text.ScrollToLine(Math.Max(0, _text.GetLineIndexFromCharacterIndex(Math.Max(0, _text.Text.Length - fromEnd)))); } catch { }
+            Redraw();
+        }
+
+        private System.Windows.Threading.DispatcherTimer _searchLater;
+
+        /// <summary>打字停一下才搜尋</summary>
+        private void Filter()
+        {
+            if (!IsLoaded) return;
+            if (_searchLater == null)
+            {
+                _searchLater = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(220) };
+                _searchLater.Tick += (s, e) =>
+                {
+                    _searchLater.Stop();
+                    _limit = FirstChars;
+                    Render(toEnd: true);
+                    string q = _search.Text.Trim();
+                    SetStatus(q.Length == 0 ? $"共 {_blocks.Count} 段" : $"{_shown.Count + _older} 段裡有「{q}」", false);
+                };
+            }
+            _searchLater.Stop();
+            _searchLater.Start();
+        }
+
+        // ================================================================
+        //  卡片：畫在文字後面
+        // ================================================================
+
+        private sealed class CardLayer : FrameworkElement
+        {
+            private readonly TerminalCopyWindow _w;
+            public CardLayer(TerminalCopyWindow w) { _w = w; IsHitTestVisible = false; ClipToBounds = true; }
+            protected override void OnRender(DrawingContext dc) => _w.DrawCards(dc);
+        }
+
+        private void Redraw()
+        {
+            _cards.InvalidateVisual();
+            Dispatcher.BeginInvoke(new Action(PlaceChips), System.Windows.Threading.DispatcherPriority.Loaded);
+        }
+
+        private void DrawCards(DrawingContext dc)
+        {
+            _rects.Clear();
+            if (_shown.Count == 0 || _text.ActualWidth < 40) return;
+            try
+            {
+                int l0 = _text.GetFirstVisibleLineIndex(), l1 = _text.GetLastVisibleLineIndex();
+                if (l0 < 0 || l1 < l0) return;
+                int c0 = _text.GetCharacterIndexFromLineIndex(l0), c1 = _text.GetCharacterIndexFromLineIndex(l1) + _text.GetLineLength(l1);
+                double w = Math.Max(10, _text.ViewportWidth > 0 ? _text.ViewportWidth : _text.ActualWidth) - 4;
+                for (int i = FirstAt(c0); i < _shown.Count && _shown[i].start <= c1; i++)
+                {
+                    var s = _shown[i];
+                    var a = _text.GetRectFromCharacterIndex(s.start);
+                    var z = _text.GetRectFromCharacterIndex(Math.Max(s.start, s.end - 1), true);
+                    if (a.IsEmpty || z.IsEmpty) continue;
+                    var r = new Rect(2, a.Top - 6, w, Math.Max(8, z.Bottom - a.Top + 12));
+                    _rects.Add((s, r));
+                    bool picked = _picked.Contains(s.b), hover = s == _hover;
+                    var fill = s.b.Kind == BlockKind.User ? DarkUi.AccentSoft : hover ? DarkUi.Card : DarkUi.Panel;
+                    dc.DrawRoundedRectangle(fill, picked ? new Pen(DarkUi.Accent, 2) : hover ? new Pen(DarkUi.Line, 1) : null, r, 9, 9);
+                    if (s.cmdEnd > s.start)   // 指令那一行：左邊一條線，一眼看得出從哪開始
+                    {
+                        var e = _text.GetRectFromCharacterIndex(s.cmdEnd - 1, true);
+                        if (!e.IsEmpty) dc.DrawRoundedRectangle(DarkUi.Accent, null, new Rect(7, a.Top + 1, 3, Math.Max(4, e.Bottom - a.Top - 2)), 1.5, 1.5);
+                    }
+                }
+                string q = _search.Text.Trim();
+                if (q.Length > 0)
+                {
+                    string all = _text.Text;
+                    int n = 0;
+                    for (int at = all.IndexOf(q, c0, StringComparison.OrdinalIgnoreCase); at >= 0 && at < c1 && n++ < 300; at = at + q.Length < all.Length ? all.IndexOf(q, at + q.Length, StringComparison.OrdinalIgnoreCase) : -1)
+                    {
+                        var a = _text.GetRectFromCharacterIndex(at);
+                        var z = _text.GetRectFromCharacterIndex(at + q.Length - 1, true);
+                        if (a.IsEmpty || z.IsEmpty || Math.Abs(a.Top - z.Top) > 2) continue;
+                        dc.PushOpacity(0.35);
+                        dc.DrawRoundedRectangle(DarkUi.WarnFill, null, new Rect(a.Left - 1, a.Top, Math.Max(2, z.Right - a.Left + 2), a.Height), 3, 3);
+                        dc.Pop();
+                    }
+                }
+            }
+            catch (Exception ex) { Log.Error("TerminalCopy.Draw", ex); }
+        }
+
+        /// <summary>第一段結尾在這個字之後的</summary>
+        private int FirstAt(int ch)
+        {
+            int lo = 0, hi = _shown.Count;
+            while (lo < hi) { int mid = (lo + hi) / 2; if (_shown[mid].end < ch) lo = mid + 1; else hi = mid; }
+            return lo;
+        }
+
+        private Shown At(Point p) => _rects.FirstOrDefault(x => x.r.Contains(p)).s;
+
+        // ================================================================
+        //  滑鼠：滑到哪段、點一下、拖曳
+        // ================================================================
+
+        private void Hover(MouseEventArgs e)
+        {
+            if (_chips.IsMouseOver) return;
+            if (e.LeftButton == MouseButtonState.Pressed) { _chips.Visibility = Visibility.Collapsed; return; }   // 正在框選：按鈕不要擋著
+            SetHover(At(e.GetPosition(_text)));
+        }
+
+        private void SetHover(Shown s)
+        {
+            if (s == _hover && (s == null || _chips.Visibility == Visibility.Visible)) return;
+            _hover = s;
+            _chips.Children.Clear();
+            if (s != null)
+            {
+                if (s.b.Kind == BlockKind.Shell && s.b.Command.Length > 0 && s.b.Output.Count > 0)
+                {
+                    _chips.Children.Add(MiniChip("只複製指令", () => Copy(s.b.Command, "指令")));
+                    _chips.Children.Add(MiniChip("只複製輸出", () => Copy(s.b.OutputText, "輸出")));
+                }
+                _chips.Children.Add(MiniChip("複製整段", () => { Pick(s); CopyChosen(); }));
+            }
+            _chips.Visibility = s == null ? Visibility.Collapsed : Visibility.Visible;
+            Redraw();
+        }
+
+        private void PlaceChips()
+        {
+            if (_hover == null || _chips.Visibility != Visibility.Visible) return;
+            var r = _rects.FirstOrDefault(x => x.s == _hover);
+            if (r.s == null) { _chips.Visibility = Visibility.Collapsed; return; }
+            _chips.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            Canvas.SetLeft(_chips, Math.Max(0, r.r.Right - _chips.DesiredSize.Width - 6));
+            Canvas.SetTop(_chips, Math.Max(4, r.r.Top + 4));
+        }
+
+        private Point _downAt;
+        private bool _down;
+
+        private void OnDown(object sender, MouseButtonEventArgs e)
+        {
+            _down = false;
+            if (e.OriginalSource is DependencyObject d && IsInside<ScrollBar>(d)) return;
+            var s = At(e.GetPosition(_text));
+            var mod = Keyboard.Modifiers;
+            if (s != null && mod.HasFlag(ModifierKeys.Control))
+            {
+                e.Handled = true;
+                _text.Focus();
+                _text.Select(_text.SelectionStart, 0);
+                if (!_picked.Remove(s.b)) _picked.Add(s.b);
+                _anchor = s;
+                AfterPick();
+                return;
+            }
+            if (s != null && mod.HasFlag(ModifierKeys.Shift) && _anchor != null && _text.SelectionLength == 0)
+            {
+                e.Handled = true;
+                int a = _shown.IndexOf(_anchor), z = _shown.IndexOf(s);
+                _picked.Clear();
+                for (int i = Math.Min(a, z); i <= Math.Max(a, z); i++) _picked.Add(_shown[i].b);
+                AfterPick();
+                return;
+            }
+            _down = true;
+            _downAt = e.GetPosition(_text);
+            ClearPicks();
+        }
+
+        /// <summary>多選：每加一段，剪貼簿就跟著更新</summary>
+        private void AfterPick()
+        {
+            Redraw();
+            UpdateCopyButton();
+            if (_picked.Count > 0) CopyChosen(keepOpen: true);
+            else SetStatus("沒有選任何一段", false);
+        }
+
+        private void OnUp(object sender, MouseButtonEventArgs e)
+        {
+            if (!_down) return;
+            _down = false;
+            var at = e.GetPosition(_text);
+            // 等文字框自己把選取範圍算完
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                if (_text.SelectionLength > 0) { CopyChosen(); return; }
+                if (Math.Abs(at.X - _downAt.X) > 5 || Math.Abs(at.Y - _downAt.Y) > 5) return;
+                var s = At(at);
+                if (s == null) return;
+                Pick(s);
+                CopyChosen();
+            }), System.Windows.Threading.DispatcherPriority.Input);
+        }
+
+        private void Pick(Shown s)
+        {
+            _text.Select(_text.SelectionStart, 0);
+            _picked.Clear();
+            _picked.Add(s.b);
+            _anchor = s;
+            Redraw();
             UpdateCopyButton();
         }
 
-        private const int MaxFirst = 60;
-        private int _limit = MaxFirst;   // 畫最近幾塊（一次畫幾千塊會卡好幾秒）
-        private int _older;              // 前面還有幾塊沒畫
-        private readonly HashSet<TerminalBlock> _checked = new HashSet<TerminalBlock>();   // 勾選的（搜尋、展開後還在）
-
-        /// <summary>畫出最近的 _limit 塊；有在搜尋就只畫符合的</summary>
-        private void Render()
+        private void ClearPicks()
         {
-            _rows.Clear();
-            _list.Children.Clear();
-            _lastClicked = -1;
-            string q = _search.Text.Trim();
-            var show = q.Length == 0 ? _blocks : _blocks.Where(b => Matches(b, q)).ToList();
-            _older = Math.Max(0, show.Count - _limit);
-            if (_older > 0)
-            {
-                var more = Button("\uE70E", $"顯示更早的內容（還有 {_older} 塊）", false, () =>
-                {
-                    double fromBottom = _scroll.ExtentHeight - _scroll.VerticalOffset;
-                    _limit += MaxFirst * 2;
-                    Render();
-                    _scroll.UpdateLayout();
-                    _scroll.ScrollToVerticalOffset(Math.Max(0, _scroll.ExtentHeight - fromBottom));   // 停在原本看的地方
-                });
-                more.HorizontalAlignment = HorizontalAlignment.Center;
-                more.Margin = new Thickness(0, 0, 0, 8);
-                _list.Children.Add(more);
-            }
-            for (int i = _older; i < show.Count; i++)
-            {
-                var row = MakeRow(show[i]);
-                _list.Children.Add(row.row);
-                _rows.Add(row);
-            }
-            if (q.Length > 0 && show.Count == 0)
-                _list.Children.Add(new TextBlock { Text = $"找不到「{q}」", Foreground = DarkUi.Dim, Margin = new Thickness(4, 20, 0, 0) });
-        }
-
-        private static bool Matches(TerminalBlock b, string q) =>
-            b.PromptLine.Contains(q, StringComparison.OrdinalIgnoreCase) || b.Output.Any(o => o.Replace("\u0001", "").Contains(q, StringComparison.OrdinalIgnoreCase));
-
-        private (TerminalBlock b, CheckBox cb, Border row) MakeRow(TerminalBlock b)
-        {
-            var cb = new CheckBox { VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 2, 10, 0), Focusable = false };
-            var col = new StackPanel();
-            if (!b.IsPreamble)
-            {
-                var line = new TextBlock { FontFamily = Mono, FontSize = 12.5, TextWrapping = TextWrapping.Wrap };
-                line.Inlines.Add(new System.Windows.Documents.Run(b.Prompt) { Foreground = DarkUi.Faint });
-                line.Inlines.Add(new System.Windows.Documents.Run(b.IsCurrent && b.Command.Length == 0 ? "（目前這一行）" : b.Command) { Foreground = DarkUi.AccentText, FontWeight = FontWeights.SemiBold });
-                col.Children.Add(line);
-            }
-            else col.Children.Add(new TextBlock { Text = "（第一個指令之前的內容）", Foreground = DarkUi.Dim, FontSize = 11.5 });
-
-            var outLines = b.Output.Select(o => TerminalText.Unwrap(o, true)).ToList();
-            const int preview = 8, MaxExpand = 400;
-            TextBlock outText = null;
-            if (outLines.Count > 0)
-            {
-                outText = new TextBlock
-                {
-                    FontFamily = Mono, FontSize = 12, Foreground = DarkUi.Fg, Opacity = 0.85, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0),
-                    Text = string.Join("\n", outLines.Take(preview))
-                };
-                col.Children.Add(outText);
-                if (outLines.Count > preview)
-                {
-                    var more = DarkUi.LinkButton($"展開（還有 {outLines.Count - preview} 行）");
-                    more.FontSize = 11.5;
-                    more.Margin = new Thickness(0, 4, 0, 0);
-                    bool open = false;
-                    more.MouseLeftButtonUp += (s, e) =>
-                    {
-                        e.Handled = true;
-                        open = !open;
-                        outText.Text = string.Join("\n", outLines.Take(open ? MaxExpand : preview)) +
-                            (open && outLines.Count > MaxExpand ? $"\n…（太長，這裡只顯示前 {MaxExpand} 行；複製還是會複製全部 {outLines.Count} 行）" : "");
-                        more.Text = open ? "收起" : $"展開（還有 {outLines.Count - preview} 行）";
-                    };
-                    col.Children.Add(more);
-                }
-            }
-
-            // 右邊：這一塊單獨複製
-            var quick = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Top, Visibility = Visibility.Hidden };
-            if (!b.IsPreamble && b.Command.Length > 0) quick.Children.Add(MiniChip("指令", () => CopyText(BlockText(b, "cmd"), "指令")));
-            if (outLines.Count > 0) quick.Children.Add(MiniChip("輸出", () => CopyText(BlockText(b, "out"), "輸出")));
-            if (!b.IsPreamble && outLines.Count > 0) quick.Children.Add(MiniChip("全部", () => CopyText(BlockText(b, "both"), "這一塊")));
-
-            var grid = new Grid();
-            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            grid.Children.Add(cb);
-            Grid.SetColumn(col, 1);
-            grid.Children.Add(col);
-            Grid.SetColumn(quick, 2);
-            grid.Children.Add(quick);
-
-            var row = new Border { Child = grid, Background = DarkUi.Panel, CornerRadius = new CornerRadius(10), Padding = new Thickness(12, 9, 10, 10), Margin = new Thickness(0, 0, 0, 6), Cursor = Cursors.Hand, BorderThickness = new Thickness(1), BorderBrush = Brushes.Transparent };
-            if (b.IsCurrent) row.Opacity = 0.6;
-            void Paint() => row.BorderBrush = cb.IsChecked == true ? DarkUi.Accent : Brushes.Transparent;
-            cb.IsChecked = _checked.Contains(b);
-            Paint();
-            cb.Checked += (s, e) => { _checked.Add(b); Paint(); UpdateCopyButton(); };
-            cb.Unchecked += (s, e) => { _checked.Remove(b); Paint(); UpdateCopyButton(); };
-            row.MouseEnter += (s, e) => { row.Background = DarkUi.Card; quick.Visibility = Visibility.Visible; };
-            row.MouseLeave += (s, e) => { row.Background = DarkUi.Panel; quick.Visibility = Visibility.Hidden; };
-            row.MouseLeftButtonUp += (s, e) =>
-            {
-                int index = _rows.FindIndex(x => x.row == row);
-                if (e.OriginalSource is DependencyObject d && IsInside<CheckBox>(d)) { _lastClicked = index; return; }
-                bool shift = Keyboard.Modifiers.HasFlag(ModifierKeys.Shift);
-                if (shift && _lastClicked >= 0)
-                {
-                    int a = Math.Min(_lastClicked, index), z = Math.Max(_lastClicked, index);
-                    bool want = _rows[_lastClicked].cb.IsChecked == true;
-                    for (int i = a; i <= z; i++) _rows[i].cb.IsChecked = want;
-                }
-                else cb.IsChecked = cb.IsChecked != true;
-                _lastClicked = index;
-            };
-            return (b, cb, row);
+            if (_picked.Count == 0) return;
+            _picked.Clear();
+            Redraw();
+            UpdateCopyButton();
         }
 
         private static bool IsInside<T>(DependencyObject d) where T : DependencyObject
@@ -338,67 +520,72 @@ namespace IslandBar
             return false;
         }
 
-        private System.Windows.Threading.DispatcherTimer _searchLater;
-
-        /// <summary>打字停一下才搜尋</summary>
-        private void Filter()
-        {
-            if (_blocks == null) return;
-            if (_searchLater == null)
-            {
-                _searchLater = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(220) };
-                _searchLater.Tick += (s, e) => { _searchLater.Stop(); _limit = MaxFirst; Render(); _scroll.ScrollToEnd(); };
-            }
-            _searchLater.Stop();
-            _searchLater.Start();
-        }
-
-        private string BlockText(TerminalBlock b, string what)
-        {
-            var sb = new StringBuilder();
-            if (what != "out" && !b.IsPreamble && !(b.IsCurrent && b.Command.Length == 0))
-                sb.Append(_stripPrompt ? b.Command : b.PromptLine).Append('\n');
-            if (what != "cmd")
-                foreach (var o in b.Output) sb.Append(TerminalText.Unwrap(o, _unwrap)).Append('\n');
-            return sb.ToString().TrimEnd('\n');
-        }
+        // ================================================================
+        //  複製
+        // ================================================================
 
         private void UpdateCopyButton()
         {
             if (_copyText == null) return;
-            if (_fullMode) { _copyText.Text = "複製選取的文字"; return; }
-            int n = _checked.Count;
-            _copyText.Text = n == 0 ? "複製" : $"複製 {n} 塊";
-            _copyBtn.Opacity = n == 0 ? 0.5 : 1;
+            _copyText.Text = _text.SelectionLength > 0 ? "複製選取的文字" : _picked.Count > 0 ? $"複製 {_picked.Count} 段" : "複製全部";
         }
 
-        private void CopySelected()
+        private void CopyButton()
         {
-            if (_fullMode)
-            {
-                string sel = _full.SelectedText;
-                if (string.IsNullOrEmpty(sel)) { _status.Text = "先用滑鼠框選要複製的文字"; return; }
-                CopyText(sel.Replace("\r\n", "\n").Replace("\n", "\r\n"), "選取的文字");
-                return;
-            }
-            var chosen = _blocks.Where(_checked.Contains).ToList();
-            if (chosen.Count == 0) { _status.Text = "先點要複製的區塊（可以 Shift＋點選一段、Ctrl＋A 全選）"; return; }
-            string sep = _what == "cmd" ? "\n" : "\n\n";
-            string text = string.Join(sep, chosen.Select(b => BlockText(b, _what)).Where(t => t.Length > 0));
-            CopyText(text, $"{chosen.Count} 塊");
+            if (CopyChosen()) return;
+            var all = Matching();
+            Copy(string.Join("\n\n", all.Select(b => b.FullText)), $"全部 {all.Count} 段");
         }
 
-        private void CopyText(string text, string what)
+        /// <summary>複製框選的文字或選到的段落；都沒有就回 false</summary>
+        private bool CopyChosen(bool keepOpen = false)
         {
-            if (string.IsNullOrEmpty(text)) { _status.Text = "沒有東西可以複製"; return; }
+            if (_text.SelectionLength > 0) { Copy(_text.SelectedText, "選取的文字", keepOpen); return true; }
+            var chosen = _blocks.Where(_picked.Contains).ToList();
+            if (chosen.Count == 0) return false;
+            Copy(string.Join("\n\n", chosen.Select(b => b.FullText)), chosen.Count == 1 ? "整段" : $" {chosen.Count} 段", keepOpen);
+            return true;
+        }
+
+        private void Copy(string text, string what, bool keepOpen = false)
+        {
+            if (string.IsNullOrEmpty(text)) { SetStatus("沒有東西可以複製", false); return; }
             try
             {
-                Conversion.FileOps.SetClipboardText(text.Replace("\r\n", "\n").Replace("\n", "\r\n"));
-                int lines = text.Split('\n').Length;
-                _status.Text = $"已複製{what}（{lines} 行、{text.Length} 字）";
-                _status.Foreground = DarkUi.AccentText;
+                text = text.Replace("\r\n", "\n");
+                Conversion.FileOps.SetClipboardText(text.Replace("\n", "\r\n"));
+                int lines = text.TrimEnd('\n').Split('\n').Length;
+                SetStatus($"已複製{what}（{lines} 行、{text.Length} 字）", true);
+                ShowPill($"✓ 已複製{what}");
+                if (!keepOpen && _settings?.TerminalCloseAfterCopy == true) CloseSoon();
             }
-            catch (Exception ex) { _status.Text = "複製失敗：" + ex.Message; }
+            catch (Exception ex)
+            {
+                SetStatus("複製失敗：" + ex.Message, false);
+                _status.Foreground = DarkUi.Warn;
+            }
+        }
+
+        private async void CloseSoon()
+        {
+            await System.Threading.Tasks.Task.Delay(500);
+            if (IsVisible) Close();
+        }
+
+        /// <summary>滑鼠旁邊跳一下「已複製」：眼睛在看那裡，不用去找下面的字</summary>
+        private void ShowPill(string text)
+        {
+            _pillText.Text = text;
+            _pill.Visibility = Visibility.Visible;
+            _pill.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            var p = _view.IsMouseOver ? Mouse.GetPosition(_view) : new Point(_view.ActualWidth / 2, _view.ActualHeight - 60);
+            Canvas.SetLeft(_pill, Math.Clamp(p.X + 14, 4, Math.Max(4, _view.ActualWidth - _pill.DesiredSize.Width - 20)));
+            Canvas.SetTop(_pill, Math.Clamp(p.Y + 16, 4, Math.Max(4, _view.ActualHeight - _pill.DesiredSize.Height - 6)));
+            var fade = new System.Windows.Media.Animation.DoubleAnimation(1, 0, TimeSpan.FromMilliseconds(350)) { BeginTime = TimeSpan.FromMilliseconds(950) };
+            fade.Completed += (s, e) => { if (_pill.Opacity < 0.01) _pill.Visibility = Visibility.Collapsed; };
+            _pill.BeginAnimation(OpacityProperty, null);
+            _pill.Opacity = 1;
+            _pill.BeginAnimation(OpacityProperty, fade);
         }
 
         // ================================================================
@@ -412,7 +599,7 @@ namespace IslandBar
             if (string.IsNullOrEmpty(clip)) { _status.Text = "剪貼簿裡沒有文字"; return; }
 
             var overlay = new Border { Background = new SolidColorBrush(Color.FromArgb(0xC0, 0, 0, 0)) };
-            Grid.SetRowSpan(overlay, 4);
+            Grid.SetRowSpan(overlay, 3);
             var card = new Border { Background = DarkUi.Panel, CornerRadius = new CornerRadius(14), Padding = new Thickness(16), Margin = new Thickness(30), VerticalAlignment = VerticalAlignment.Center };
             var sp = new StackPanel();
             sp.Children.Add(new TextBlock { Text = "安全貼上", FontSize = 16, FontWeight = FontWeights.SemiBold });
@@ -475,16 +662,9 @@ namespace IslandBar
         //  小元件
         // ================================================================
 
-        private static Border Tab(string text, string tip, Action click)
-        {
-            var b = new Border { Child = new TextBlock { Text = text, FontSize = 12.5, Foreground = DarkUi.Fg }, Padding = new Thickness(14, 5, 14, 6), CornerRadius = new CornerRadius(8), Cursor = Cursors.Hand, ToolTip = tip, Margin = new Thickness(0, 0, 4, 0) };
-            b.MouseLeftButtonUp += (s, e) => click();
-            return b;
-        }
-
         private static Border MiniChip(string text, Action click)
         {
-            var b = new Border { Child = new TextBlock { Text = text, FontSize = 11, Foreground = DarkUi.Fg }, Background = DarkUi.Card2, Padding = new Thickness(8, 2, 8, 3), CornerRadius = new CornerRadius(6), Margin = new Thickness(4, 0, 0, 0), Cursor = Cursors.Hand, ToolTip = "只複製這一塊的" + text };
+            var b = new Border { Child = new TextBlock { Text = text, FontSize = 12, Foreground = DarkUi.Fg }, Background = DarkUi.Card2, Padding = new Thickness(10, 4, 10, 5), CornerRadius = new CornerRadius(6), Margin = new Thickness(4, 0, 0, 0), Cursor = Cursors.Hand };
             b.MouseEnter += (s, e) => b.Background = DarkUi.Line;
             b.MouseLeave += (s, e) => b.Background = DarkUi.Card2;
             b.MouseLeftButtonUp += (s, e) => { e.Handled = true; click(); };
@@ -504,25 +684,6 @@ namespace IslandBar
             return b;
         }
 
-        private static FrameworkElement Segmented((string text, string value)[] items, string current, Action<string> changed)
-        {
-            var host = new Border { Background = DarkUi.Card, CornerRadius = new CornerRadius(9), Padding = new Thickness(3), Margin = new Thickness(0, 0, 12, 6) };
-            var sp = new StackPanel { Orientation = Orientation.Horizontal };
-            var btns = new List<(Border b, string v)>();
-            void Paint(string v) { foreach (var x in btns) x.b.Background = x.v == v ? DarkUi.Card2 : Brushes.Transparent; }
-            foreach (var it in items)
-            {
-                var b = new Border { Child = new TextBlock { Text = it.text, FontSize = 12, Foreground = DarkUi.Fg }, Padding = new Thickness(10, 4, 10, 5), CornerRadius = new CornerRadius(7), Cursor = Cursors.Hand };
-                string v = it.value;
-                b.MouseLeftButtonUp += (s, e) => { Paint(v); changed(v); };
-                btns.Add((b, v));
-                sp.Children.Add(b);
-            }
-            Paint(current);
-            host.Child = sp;
-            return host;
-        }
-
         private static FrameworkElement Toggle(string text, bool value, Action<bool> changed, string tip = null)
         {
             var cb = new CheckBox { Content = new TextBlock { Text = text, Foreground = DarkUi.Fg, FontSize = 12.5 }, IsChecked = value, Margin = new Thickness(0, 4, 14, 6), VerticalAlignment = VerticalAlignment.Center, ToolTip = tip, Focusable = false };
@@ -533,6 +694,17 @@ namespace IslandBar
 
         /// <summary>自動測試</summary>
         internal void DebugSearch(string q) => _search.Text = q;
-internal string DebugRows => $"畫了 {_rows.Count} 塊、還沒畫 {_older} 塊";
+internal string DebugRows => $"畫了 {_shown.Count} 段、還沒畫 {_older} 段";
+        internal TextBox DebugText => _text;
+        internal string DebugStatus => _status.Text;
+        /// <summary>第幾段在螢幕上的哪裡（實體像素）；看不到就回 null</summary>
+        internal Rect? DebugRect(int index)
+        {
+            var r = _rects.FirstOrDefault(x => x.s == _shown[index]);
+            if (r.s == null) return null;
+            return new Rect(_text.PointToScreen(r.r.TopLeft), _text.PointToScreen(r.r.BottomRight));
+        }
+        internal int DebugCount => _shown.Count;
+        internal string DebugBlockText(int index) => _shown[index].b.FullText;
     }
 }

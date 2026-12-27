@@ -8,7 +8,10 @@ using System.Windows.Automation;
 
 namespace IslandBar.Services
 {
-    /// <summary>一個指令區塊：提示字元＋指令，加上它印出來的輸出</summary>
+    /// <summary>這一段是什麼：指令＋輸出、一般文字、跟 AI 說的話、AI 的回覆、AI 用的工具、狀態列之類</summary>
+    public enum BlockKind { Shell, Text, User, Reply, Tool, Note }
+
+    /// <summary>一段：指令＋它印出來的輸出，或 AI 對話裡的一則</summary>
     public sealed class TerminalBlock
     {
         public string Prompt = "";          // 「PS C:\Users\me> 」
@@ -16,7 +19,21 @@ namespace IslandBar.Services
         public List<string> Output = new List<string>();
         public bool IsPreamble;             // 第一個提示字元之前的內容
         public bool IsCurrent;              // 最後一個、還在等輸入的那一行
+        public BlockKind Kind;
         public string PromptLine => Prompt + Command;
+
+        /// <summary>整段的文字（畫面上顯示的、複製出去的都是這個）</summary>
+        public string FullText
+        {
+            get
+            {
+                var parts = new List<string>();
+                if (PromptLine.Length > 0) parts.Add(PromptLine);
+                parts.AddRange(Output.Select(o => TerminalText.Unwrap(o, true)));
+                return string.Join("\n", parts);
+            }
+        }
+        public string OutputText => string.Join("\n", Output.Select(o => TerminalText.Unwrap(o, true)));
     }
 
     /// <summary>
@@ -210,6 +227,28 @@ namespace IslandBar.Services
             }
             prompt = command = null;
             return false;
+        }
+
+        /// <summary>切成一段一段：AI 對話（Claude Code、Codex）照對話切，其他照提示字元切；正在輸入的那一行不算</summary>
+        public static List<TerminalBlock> Parse(string text)
+        {
+            var blocks = AiTerminal.Detect(text) ? AiTerminal.Split(text) : Split(text);
+            var result = new List<TerminalBlock>();
+            foreach (var b in blocks)
+            {
+                if (b.IsPreamble) b.Kind = BlockKind.Text;
+                if (b.IsCurrent && b.Command.Trim().Length == 0) continue;
+                if (b.Kind != BlockKind.Text) { result.Add(b); continue; }
+                // 看不出指令的文字：空行隔開的各算一段
+                TerminalBlock cur = null;
+                foreach (var line in b.Output)
+                {
+                    if (line.Replace("\u0001", "").Trim().Length == 0) { cur = null; continue; }
+                    if (cur == null) result.Add(cur = new TerminalBlock { IsPreamble = true, Kind = BlockKind.Text });
+                    cur.Output.Add(line);
+                }
+            }
+            return result;
         }
 
         public static List<TerminalBlock> Split(string text)

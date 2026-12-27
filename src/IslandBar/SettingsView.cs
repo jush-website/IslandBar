@@ -1727,7 +1727,7 @@ namespace IslandBar
             Row("螢幕識字", "框選畫面上的一塊，把字複製下來", HotkeyRow(() => S.OcrHotkey, v => S.OcrHotkey = v, () => _h.Window?.OcrHotkeyStatus));
             Row("截圖工具列", "框選後可以 Google 搜尋、翻譯、複製文字、複製圖片、存檔", HotkeyRow(() => S.SnipHotkey, v => S.SnipHotkey = v, () => _h.Window?.SnipHotkeyStatus));
             Row("取色器", "滴管點螢幕上任何地方，複製色碼", HotkeyRow(() => S.ColorPickHotkey, v => S.ColorPickHotkey = v, () => _h.Window?.ColorPickHotkeyStatus));
-            Row("終端機複製", "在終端機／PowerShell 裡按：一塊一塊勾選要複製的段落", HotkeyRow(() => S.TerminalCopyHotkey, v => S.TerminalCopyHotkey = v, () => _h.Window?.TerminalCopyHotkeyStatus));
+            Row("終端機複製", "在終端機／PowerShell／Claude Code 裡按：點一段就複製，或拖曳框選", HotkeyRow(() => S.TerminalCopyHotkey, v => S.TerminalCopyHotkey = v, () => _h.Window?.TerminalCopyHotkeyStatus));
             Row("麥克風靜音", "開會時一鍵靜音／取消（所有程式都有效）", HotkeyRow(() => S.MicMuteHotkey, v => S.MicMuteHotkey = v, () => _h.Window?.MicMuteHotkeyStatus));
             Row("螢幕錄影", "開始（倒數 3 秒）／停止錄影", HotkeyRow(() => S.RecordHotkey, v => S.RecordHotkey = v, () => _h.Window?.RecordHotkeyStatus));
             Row("展開／收起動態島", "不用把滑鼠移上去", HotkeyRow(() => S.ExpandHotkey, v => S.ExpandHotkey = v, () => _h.Window?.ExpandHotkeyStatus));

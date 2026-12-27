@@ -213,6 +213,8 @@ namespace IslandBar
         public int WaterMl { get; set; }
         public string WaterDate { get; set; } = "";
 
+        /// <summary>終端機複製：複製完自動關掉視窗</summary>
+        public bool TerminalCloseAfterCopy { get; set; } = false;
         /// <summary>截圖工具列、取色器、終端機複製的快捷鍵</summary>
         public string SnipHotkey { get; set; } = "Ctrl+Alt+X";
         public string ColorPickHotkey { get; set; } = "Ctrl+Alt+P";
