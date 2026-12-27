@@ -928,7 +928,7 @@ namespace IslandBar
             }
             Add("\uE924", "截圖", "框選一塊畫面，再選要搜尋、翻譯、複製文字或存檔" + HotkeyHint(_settings.SnipHotkey), () => StartSnip());
             Add("\uEF3C", "取色", "用滴管點螢幕上任何地方，複製色碼" + HotkeyHint(_settings.ColorPickHotkey), () => StartColorPicker());
-            Add("\uE756", "終端機", "把終端機／PowerShell 的內容一塊一塊列出來，勾選要複製的段落" + HotkeyHint(_settings.TerminalCopyHotkey), () => StartTerminalCopy());
+            Add("\uE756", "終端機", "點一段就複製整段，拖曳就複製框到的文字；看得懂 Claude Code 的對話" + HotkeyHint(_settings.TerminalCopyHotkey), () => StartTerminalCopy());
             Add("\uE8D2", "識字", "框選畫面上的文字直接複製" + HotkeyHint(_settings.OcrHotkey), () => StartScreenOcr());
             return (g, null);
         }

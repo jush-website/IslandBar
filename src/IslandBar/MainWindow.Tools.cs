@@ -261,7 +261,7 @@ namespace IslandBar
                 {
                     _ignoreClip = true;
                     return await PasteIntoAsync(target);
-                });
+                }, _settings);
                 _terminalWindow = win;
                 win.Closed += (s, e) => { if (_terminalWindow == win) _terminalWindow = null; };
                 win.Show();

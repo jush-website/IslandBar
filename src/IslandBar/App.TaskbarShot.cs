@@ -5,13 +5,125 @@ using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading.Tasks;
 using System.Windows;
+using IslandBar.Services;
 
 namespace IslandBar
 {
     public partial class App
     {
         [DllImport("user32.dll", EntryPoint = "SetCursorPos")] private static extern bool ShotCursor(int x, int y);
+        [DllImport("user32.dll", EntryPoint = "keybd_event")] private static extern void ShotKey(byte vk, byte scan, uint flags, UIntPtr extra);
         [DllImport("user32.dll", EntryPoint = "mouse_event")] private static extern void ShotMouse(uint flags, int dx, int dy, uint data, UIntPtr extra);
+
+        /// <summary>自動測試：終端機複製，真的用滑鼠點、拖、Ctrl＋點，看剪貼簿裡是不是畫面上那些字</summary>
+        private async Task TerminalCopyShots(string dir, StringBuilder log)
+        {
+            void Screen(string name, Window w)
+            {
+                var c = (FrameworkElement)w.Content;
+                var a = c.PointToScreen(new Point(-14, -10)); var z = c.PointToScreen(new Point(c.ActualWidth + 14, c.ActualHeight + 12));
+                using var bmp = new System.Drawing.Bitmap((int)(z.X - a.X), (int)(z.Y - a.Y));
+                using (var gfx = System.Drawing.Graphics.FromImage(bmp)) gfx.CopyFromScreen((int)a.X, (int)a.Y, 0, 0, bmp.Size);
+                bmp.Save(Path.Combine(dir, name + ".png"), System.Drawing.Imaging.ImageFormat.Png);
+            }
+            async Task<string> Clip()
+            {
+                await Task.Delay(400);
+                for (int i = 0; i < 10; i++) { try { return Clipboard.GetText().Replace("\r\n", "\n"); } catch { await Task.Delay(100); } }
+                return "";
+            }
+            async Task Click(Point p, byte key = 0)
+            {
+                ShotCursor((int)p.X - 3, (int)p.Y); await Task.Delay(80); ShotCursor((int)p.X, (int)p.Y); await Task.Delay(120);
+                if (key != 0) ShotKey(key, 0, 0, UIntPtr.Zero);
+                ShotMouse(0x0002, 0, 0, 0, UIntPtr.Zero); await Task.Delay(50); ShotMouse(0x0004, 0, 0, 0, UIntPtr.Zero); await Task.Delay(100);
+                if (key != 0) ShotKey(key, 0, 2, UIntPtr.Zero);
+                await Task.Delay(700);   // 不要變成連點兩下
+            }
+            void Check(string what, bool ok, string got) => log.AppendLine($"{(ok ? "✓" : "✗")} 終端機複製：{what}" + (ok ? "" : "，剪貼簿是：" + got));
+            TerminalCopyWindow w = null;
+            bool oldClose = _settings.TerminalCloseAfterCopy;
+            try
+            {
+                _settings.TerminalCloseAfterCopy = false;
+                string rule = new string('─', 100);
+                string chat = "PS C:\\proj> git status\nOn branch main\nnothing to commit, working tree clean\nPS C:\\proj> claude\n\n❯ 幫我看一下測試為什麼失敗\n\n● 我先跑一次測試，看錯誤訊息是什麼。\n\n● Bash(npm test)\n  ⎿  FAIL src/app.test.ts\n     Expected 3, received 2\n\n" +
+                    "● The test fails because the counter starts at zero while the assertion expects it to start at\n  one. Two ways to fix it:\n\n  1. Change the initial value in app.ts\n  2. Update the assertion\n\n✻ Cooked for 12s\n\n" + rule + "\n❯ \n" + rule + "\n  ⏵⏵ auto mode on (shift+tab to cycle)";
+                w = new TerminalCopyWindow(new TerminalText.Result { App = "測試", Text = chat }, (h, t) => Task.FromResult(true), _settings);
+                w.Show();
+                await Task.Delay(1500);
+                log.AppendLine($"終端機複製：{w.DebugRows}，{w.DebugStatus}");
+                Rect R(int i) => w.DebugRect(i) ?? throw new Exception($"第 {i} 段看不到");
+                int missing = Enumerable.Range(0, w.DebugCount).Count(i => w.DebugRect(i) == null);
+                Check("每一段都有畫出卡片", missing == 0, $"少了 {missing} 段");
+                Point Left(int i) { var r = R(i); return new Point(r.X + 40, r.Y + 15); }
+                await Click(Left(2));
+                string got = await Clip();
+                Check("點一段複製整段", got == w.DebugBlockText(2) && got == "幫我看一下測試為什麼失敗", got);
+                Screen("terminal-click", w);
+                int reply = w.DebugCount - 2;
+                await Click(Left(reply));
+                got = await Clip();
+                Check("AI 回覆：折斷的長句接回去、圓點和縮排拿掉", got.StartsWith("The test fails because the counter starts at zero while the assertion expects it to start at one. Two") && got.Contains("\n1. Change"), got);
+
+                // 從第 1 段中間拖到第 3 段中間
+                var from = Left(0); var to = Left(2);
+                ShotCursor((int)from.X, (int)from.Y); await Task.Delay(200);
+                ShotMouse(0x0002, 0, 0, 0, UIntPtr.Zero); await Task.Delay(60);
+                for (int i = 1; i <= 12; i++) { ShotCursor((int)(from.X + (to.X + 60 - from.X) * i / 12), (int)(from.Y + (to.Y - from.Y) * i / 12)); await Task.Delay(20); }
+                ShotMouse(0x0004, 0, 0, 0, UIntPtr.Zero);
+                got = await Clip();
+                Check("拖曳跨段框選，放開就複製", got.Length > 40 && got.Contains("nothing to commit") && got == w.DebugText.SelectedText.Replace("\r\n", "\n") && !got.StartsWith("PS"), got);
+                Screen("terminal-drag", w);
+
+                await Task.Delay(700);
+                await Click(Left(3), 0x11);
+                await Click(Left(4), 0x11);
+                got = await Clip();
+                Check("Ctrl＋點多選兩段", got == w.DebugBlockText(3) + "\n\n" + w.DebugBlockText(4), got);
+                Screen("terminal-multi", w);
+
+                // 滑到指令那段，按「只複製輸出」（右邊數來第二個按鈕）
+                var r0 = R(0);
+                ShotCursor((int)Left(0).X, (int)Left(0).Y); await Task.Delay(500);
+                Screen("terminal-hover", w);
+                await Click(new Point(r0.Right - 6 - 90 * DpiOf(w), r0.Y + 17 * DpiOf(w)));
+                got = await Clip();
+                Check("只複製輸出", got == "On branch main\nnothing to commit, working tree clean", got);
+                ShotCursor(5, 5);
+                w.Close();
+
+                // 很長的內容：捲到哪都有卡片、點的就是那一段、載入更早的內容時停在原本的地方
+                var big = new StringBuilder();
+                for (int i = 0; i < 1500; i++) { big.Append("PS C:\\p> git log ").Append(i).Append('\n'); for (int j = 0; j < 1 + i % 9; j++) big.Append("  file").Append(i).Append('_').Append(j).Append(".cs | 12 +++---\n"); }
+                w = new TerminalCopyWindow(new TerminalText.Result { App = "測試", Text = big.ToString() }, (h, t) => Task.FromResult(true), _settings);
+                w.Show();
+                await Task.Delay(1500);
+                Check("很長的內容：一開始在最下面", w.DebugCovered() && w.DebugRect(w.DebugCount - 1) != null, w.DebugTop());
+                foreach (double part in new[] { 0.7, 0.35, 0.02 })
+                {
+                    w.DebugText.ScrollToVerticalOffset(w.DebugText.ExtentHeight * part);
+                    await Task.Delay(500);
+                    Check($"捲到 {part:0%}，卡片都在", w.DebugCovered(), w.DebugTop());
+                    int mid = Enumerable.Range(0, w.DebugCount).First(i => w.DebugRect(i) is Rect q && q.Y > w.DebugText.PointToScreen(new Point(0, 100)).Y);
+                    await Click(Left(mid));
+                    got = await Clip();
+                    Check($"捲到 {part:0%}，點的就是那一段", got == w.DebugBlockText(mid), got);
+                }
+                string topBefore = w.DebugTop();
+                w.DebugOlder();
+                await Task.Delay(1500);
+                Check("載入更早的內容，停在原本的地方", w.DebugTop() == topBefore && w.DebugCovered(), topBefore.Replace("\n", "⏎") + " → " + w.DebugTop().Replace("\n", "⏎"));
+                w.DebugSearch("file140");
+                await Task.Delay(1500);
+                ShotCursor(5, 5); await Task.Delay(300);
+                Screen("terminal-search", w);
+            }
+            catch (Exception ex) { log.AppendLine("✗ 終端機複製測試：" + ex); }
+            finally { _settings.TerminalCloseAfterCopy = oldClose; w?.Close(); }
+        }
+
+        private static double DpiOf(Window w) => System.Windows.Media.VisualTreeHelper.GetDpi(w).DpiScaleX;
 
         /// <summary>自動測試：真的把 CPU 吃滿，看動態島有沒有說對是誰、點下去有沒有開工作管理員</summary>
         private async Task SlowPcShots(string dir, StringBuilder log)

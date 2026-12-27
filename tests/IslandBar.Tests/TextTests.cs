@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using IslandBar.Services;
 using IslandBar.Services.Voice;
@@ -55,6 +56,63 @@ namespace IslandBar.Tests
             Assert.Equal("echo aaaabbbb", b.Command);
             Assert.Equal("aaaabbbb", TerminalText.Unwrap(b.Output[0], true));
             Assert.Equal("aaaa\nbbbb", TerminalText.Unwrap(b.Output[0], false));
+        }
+
+        // ---------------- 終端機裡的 AI 對話 ----------------
+
+        private static readonly string Rule = new string('─', 60);
+
+        [Fact]
+        public void ClaudeCode的對話照一則一則切()
+        {
+            string t = "PS C:\\p> dir\na.txt\nPS C:\\p> claude\n\n❯ 修好它\n  還有這個\n\n● 好，我看一下。\n\n● Bash(npm test)\n  ⎿  FAIL\n     x\n\n● 修好了：\n\n  > 引用的話\n  - 第一點\n\n✻ Cooked for 3s\n\n"
+                + Rule + "\n❯\u00a0打到一半\n" + Rule + "\n  ⏵⏵ auto mode on\n";
+            var b = TerminalText.Parse(t);
+            Assert.Equal(new[] { BlockKind.Shell, BlockKind.Shell, BlockKind.User, BlockKind.Reply, BlockKind.Tool, BlockKind.Reply, BlockKind.Note }, b.Select(x => x.Kind));
+            Assert.Equal("PS C:\\p> dir\na.txt", b[0].FullText);
+            Assert.Equal("修好它\n還有這個", b[2].FullText);
+            Assert.Equal("Bash(npm test)\n⎿  FAIL\n   x", b[4].FullText);
+            Assert.Equal("修好了：\n\n> 引用的話\n- 第一點", b[5].FullText);
+            Assert.DoesNotContain(b, x => x.FullText.Contains("auto mode") || x.FullText.Contains("打到一半"));
+        }
+
+        [Fact]
+        public void Codex的對話也切得開()
+        {
+            var b = TerminalText.Parse("› 看一下專案\n\n• 我先看檔案。\n\n• Ran ls\n  └ a.txt\n\n• 這是一個網站。\n\n› ");
+            Assert.Equal(new[] { BlockKind.User, BlockKind.Reply, BlockKind.Tool, BlockKind.Reply }, b.Where(x => x.FullText.Length > 0).Select(x => x.Kind));
+        }
+
+        [Fact]
+        public void 一般輸出裡的符號不會被當成AI對話()
+        {
+            foreach (var t in new[] { "PS C:\\> npm run build\n> build\n> vite build\n✓ ok", "me@h:~$ systemctl status x\n● x.service - X\n     Active: active", "$ cat a\n• 一\n• 二" })
+            {
+                Assert.False(AiTerminal.Detect(t));
+                Assert.Single(TerminalText.Parse(t));
+            }
+        }
+
+        [Fact]
+        public void 看不出指令時空行隔開的各算一段()
+        {
+            var b = TerminalText.Parse("第一段\n還是第一段\n\n\n第二段\n");
+            Assert.Equal(new[] { "第一段\n還是第一段", "第二段" }, b.Select(x => x.FullText));
+            Assert.Empty(TerminalText.Parse(""));
+            Assert.Empty(TerminalText.Parse("PS C:\\> "));
+        }
+
+        [Fact]
+        public void 被視窗折斷的句子接回去其他的不動()
+        {
+            List<string> J(int w, params string[] l) => AiTerminal.Join(l.ToList(), w);
+            Assert.Equal(new[] { "the quick brown fox jumps" }, J(20, "the quick brown fox", "jumps"));
+            Assert.Equal(new[] { "- the quick brown a fox jumps", "- next" }, J(20, "- the quick brown a", "  fox jumps", "- next"));
+            Assert.Equal(new[] { "一二三四五六七八九十甲乙" }, J(20, "一二三四五六七八九十", "甲乙"));       // 中文寫滿一行：不加空格
+            Assert.Equal(new[] { "short line", "another one" }, J(20, "short line", "another one"));          // 放得下卻換行：本來就是兩行
+            Assert.Equal(new[] { "the quick brown fox", "", "jumps" }, J(20, "the quick brown fox", "", "jumps"));
+            Assert.Equal(new[] { "the quick brown fox", "- jumps" }, J(20, "the quick brown fox", "- jumps"));
+            Assert.Equal(new[] { "│ a very long cell  │", "│ b                 │" }, J(20, "│ a very long cell  │", "│ b                 │"));
         }
 
         // ---------------- 歌詞 ----------------

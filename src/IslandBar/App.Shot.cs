@@ -957,6 +957,7 @@ namespace IslandBar
                 tw.Close();
             }
             catch (Exception ex) { log.AppendLine("terminal fake ERROR " + ex); }
+            await TerminalCopyShots(dir, log);
 
             // 桌面小工具：新區塊、三種外觀
             try

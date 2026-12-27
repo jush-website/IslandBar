@@ -245,7 +245,7 @@ namespace IslandBar
             {
                 snipItem.Text = "截圖工具列（搜尋、翻譯、複製）" + Hk(_settings.SnipHotkey);
                 colorItem.Text = "取色器" + Hk(_settings.ColorPickHotkey);
-                termItem.Text = "終端機複製（勾選段落）" + Hk(_settings.TerminalCopyHotkey);
+                termItem.Text = "終端機複製" + Hk(_settings.TerminalCopyHotkey);
             };
             var record = new Forms.ToolStripMenuItem("螢幕錄影");
             record.Click += (s, e) => _window?.ToggleRecording();
