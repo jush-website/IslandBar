@@ -31,12 +31,15 @@ namespace IslandBar.Services
         public string Ip { get; set; } = "";
         public string Adapter { get; set; } = "";
         public int Score { get; set; }
+        public bool IsTailscale { get; set; }
+        /// <summary>公開 IP（學校、公司直接給的）：手機從外面連進來會被擋</summary>
+        public bool IsPublic { get; set; }
     }
 
     /// <summary>
-    /// 手機 ↔ 電腦傳檔（同一個 Wi-Fi，不用線、不用裝 App）：
+    /// 手機 ↔ 電腦傳檔（同一個 Wi-Fi，或走 Tailscale 私人網路；不用線、不用裝 App）：
     /// 電腦開一個只在區域網路的小網頁伺服器，網址裡有一組每次都不一樣的隨機密碼；手機掃 QR code 打開網頁就能
-    /// 上傳檔案／文字到電腦，也能下載電腦這邊拖進來的檔案。只接受區域網路來的連線；10 分鐘沒有動作自動關閉。
+    /// 上傳檔案／文字到電腦，也能下載電腦這邊拖進來的檔案。只接受區域網路來的連線（選 Tailscale 時只接受 Tailscale）；10 分鐘沒有動作自動關閉。
     /// </summary>
     public sealed class PhoneShare : IDisposable
     {
@@ -55,7 +58,13 @@ namespace IslandBar.Services
         public int Port { get; }
         public string Token { get; }
         public IReadOnlyList<LanAddress> Addresses { get; private set; }
-        public int AddressIndex { get; set; }
+        /// <summary>auto（有 Tailscale 就用它）、tailscale（只用 Tailscale）、lan（區域網路）</summary>
+        public string Mode { get; private set; }
+        /// <summary>現在 QR code 用的位址；選了 Tailscale 但它沒連線時是 null</summary>
+        public LanAddress Current { get; private set; }
+        public bool ViaTailscale => Mode == "tailscale" || Current?.IsTailscale == true;
+        /// <summary>網路變了（Tailscale 開了、關了、換 Wi-Fi）</summary>
+        public event Action AddressesChanged;
         public string ReceiveFolder { get; set; }
         public DateTime LastActivity { get; private set; } = DateTime.UtcNow;
         public bool Running { get; private set; } = true;
@@ -63,7 +72,7 @@ namespace IslandBar.Services
         public string Client { get; private set; }
         public DateTime ClientSeen { get; private set; }
 
-        public string Host => Addresses.Count > 0 ? Addresses[Math.Clamp(AddressIndex, 0, Addresses.Count - 1)].Ip : "127.0.0.1";
+        public string Host => Current?.Ip ?? "127.0.0.1";
         public string Url => $"http://{Host}:{Port}/s/{Token}";
 
         // 事件都在背景執行緒觸發，介面要自己切回 UI 執行緒
@@ -78,19 +87,22 @@ namespace IslandBar.Services
         public event Action<ShareOffer> OfferDownloaded;
         public event Action<string> Stopped;
 
-        private PhoneShare(TcpListener listener, int port, string folder)
+        private PhoneShare(TcpListener listener, int port, string folder, string mode)
         {
+            Mode = mode;
             _listener = listener;
             Port = port;
             ReceiveFolder = folder;
             _tokenBytes = RandomNumberGenerator.GetBytes(12);
             Token = Convert.ToBase64String(_tokenBytes).Replace('+', '-').Replace('/', '_').TrimEnd('=');
-            Addresses = LanAddresses();
+            Addresses = AddressSource();
+            Current = Pick(Addresses, Mode, null);
+            NetworkChange.NetworkAddressChanged += OnNetworkChanged;
             _idleTimer = new Timer(_ => CheckIdle(), null, 30000, 30000);
         }
 
         /// <summary>開始（找一個可以用的連接埠）；失敗丟出例外</summary>
-        public static PhoneShare Start(string folder, int preferredPort = DefaultPort)
+        public static PhoneShare Start(string folder, int preferredPort = DefaultPort, string mode = "auto")
         {
             Exception last = null;
             foreach (int port in Enumerable.Range(preferredPort, 10).Append(0))
@@ -100,7 +112,7 @@ namespace IslandBar.Services
                     var l = new TcpListener(IPAddress.Any, port);
                     l.Start(16);
                     int real = ((IPEndPoint)l.LocalEndpoint).Port;
-                    var s = new PhoneShare(l, real, folder);
+                    var s = new PhoneShare(l, real, folder, mode is "tailscale" or "lan" ? mode : "auto");
                     _ = s.AcceptLoopAsync();
                     Log.Write($"PhoneShare: 開始 port {real}，位址 {string.Join("、", s.Addresses.Select(a => a.Ip + "(" + a.Adapter + ")"))}");
                     return s;
@@ -114,6 +126,7 @@ namespace IslandBar.Services
         {
             if (!Running) return;
             Running = false;
+            NetworkChange.NetworkAddressChanged -= OnNetworkChanged;
             try { _cts.Cancel(); } catch { }
             try { _listener.Stop(); } catch { }
             try { _idleTimer.Dispose(); } catch { }
@@ -125,11 +138,50 @@ namespace IslandBar.Services
 
         public void RefreshAddresses()
         {
-            string cur = Host;
-            Addresses = LanAddresses();
-            int i = Addresses.ToList().FindIndex(a => a.Ip == cur);
-            AddressIndex = Math.Max(0, i);
+            Addresses = AddressSource();
+            Current = Pick(Addresses, Mode, Current?.Ip);
         }
+
+        /// <summary>換成走 Tailscale、區域網路或自動</summary>
+        public void SetMode(string mode)
+        {
+            Mode = mode;
+            Current = null;
+            RefreshAddresses();
+            Touch();
+        }
+
+        /// <summary>區域網路有好幾個位址時換下一個</summary>
+        public void NextAddress()
+        {
+            RefreshAddresses();
+            var same = Addresses.Where(a => Current != null && a.IsTailscale == Current.IsTailscale).ToList();
+            if (same.Count > 1) Current = same[(same.FindIndex(a => a.Ip == Current.Ip) + 1) % same.Count];
+        }
+
+        /// <summary>用哪個位址。原本用的還在、也符合現在的選擇就不換；指定 Tailscale 卻沒連線時不會偷偷改用別的網路</summary>
+        internal static LanAddress Pick(IReadOnlyList<LanAddress> all, string mode, string keep)
+        {
+            var ts = all.Where(a => a.IsTailscale).ToList();
+            var lan = all.Where(a => !a.IsTailscale).ToList();
+            var ok = mode == "tailscale" ? ts : mode == "lan" ? lan : ts.Count > 0 ? ts : lan;
+            return ok.FirstOrDefault(a => a.Ip == keep) ?? ok.FirstOrDefault();
+        }
+
+        private int _netChange;
+
+        private async void OnNetworkChanged(object sender, EventArgs e)
+        {
+            // 換網路時會連續通知好幾次：安靜一秒再看
+            int me = Interlocked.Increment(ref _netChange);
+            await Task.Delay(1000).ConfigureAwait(false);
+            if (me != Volatile.Read(ref _netChange) || !Running) return;
+            RefreshAddresses();
+            try { AddressesChanged?.Invoke(); } catch { }
+        }
+
+        /// <summary>找網路位址（自動測試會換成假的）</summary>
+        internal static Func<List<LanAddress>> AddressSource = LanAddresses;
 
         private void CheckIdle()
         {
@@ -228,7 +280,12 @@ namespace IslandBar.Services
                 {
                     client.NoDelay = true;
                     var remote = (client.Client.RemoteEndPoint as IPEndPoint)?.Address;
-                    if (remote == null || !IsLocal(remote)) { Log.Write("PhoneShare: 拒絕非區域網路連線 " + remote); return; }
+                    var local = (client.Client.LocalEndPoint as IPEndPoint)?.Address;
+                    if (!Allowed(remote, local, ViaTailscale, Current?.Ip))
+                    {
+                        Log.Write($"PhoneShare: 拒絕{(ViaTailscale ? "不是從 Tailscale 來的" : "非區域網路")}連線 {remote}");
+                        return;
+                    }
                     var ns = client.GetStream();
                     using var headCts = CancellationTokenSource.CreateLinkedTokenSource(_cts.Token);
                     headCts.CancelAfter(TimeSpan.FromSeconds(15));
@@ -317,7 +374,7 @@ namespace IslandBar.Services
             {
                 case ("GET", ""):
                     if (!req.Path.EndsWith("/")) { await SendAsync(ns, 302, "text/plain", Array.Empty<byte>(), "Location: /s/" + Token + "/\r\n"); return; }
-                    await SendAsync(ns, 200, "text/html; charset=utf-8", Encoding.UTF8.GetBytes(PhonePage.Html(Environment.MachineName)), "Cache-Control: no-store\r\n");
+                    await SendAsync(ns, 200, "text/html; charset=utf-8", Encoding.UTF8.GetBytes(PhonePage.Html(Environment.MachineName, ViaTailscale)), "Cache-Control: no-store\r\n");
                     return;
                 case ("GET", "state"):
                     await SendJsonAsync(ns, StateJson());
@@ -496,6 +553,19 @@ namespace IslandBar.Services
         //  小工具
         // ================================================================
 
+        /// <summary>
+        /// 這條連線能不能進來。走 Tailscale 時：一定要從 Tailscale 的網路介面進來（看它連到電腦的哪個位址），
+        /// 同一個 Wi-Fi 上的人就算知道網址也進不來。走區域網路時：只收私有位址。
+        /// </summary>
+        internal static bool Allowed(IPAddress remote, IPAddress local, bool tailscaleOnly, string tailscaleIp)
+        {
+            if (remote == null || local == null) return false;
+            if (IPAddress.IsLoopback(remote)) return true;
+            if (tailscaleOnly) return tailscaleIp != null && local.ToString() == tailscaleIp && Tailscale.InRange(remote);
+            // 100.64～100.127 電信商也在用：兩邊都在這一段才算
+            return IsLocal(remote) && (!Tailscale.InRange(remote) || Tailscale.InRange(local));
+        }
+
         /// <summary>只接受區域網路（家裡／公司的 Wi-Fi）來的連線</summary>
         internal static bool IsLocal(IPAddress ip)
         {
@@ -530,7 +600,7 @@ namespace IslandBar.Services
                         if (b[0] == 169 && b[1] == 254) continue;
                         if (IPAddress.IsLoopback(a)) continue;
                         int score = (gw ? 100 : 0) + (virt ? 0 : 50) + (wifi ? 10 : 0) + (IsLocal(a) ? 20 : 0);
-                        list.Add(new LanAddress { Ip = a.ToString(), Adapter = ni.Name, Score = score });
+                        list.Add(new LanAddress { Ip = a.ToString(), Adapter = ni.Name, Score = score, IsTailscale = Tailscale.IsAdapter(d, a), IsPublic = !IsLocal(a) });
                     }
                 }
             }

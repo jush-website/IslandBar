@@ -5,7 +5,8 @@ namespace IslandBar.Services
     /// <summary>手機掃 QR code 打開的網頁（不用裝 App；深色、中文、單手好按）</summary>
     internal static class PhonePage
     {
-        public static string Html(string pc) => Template.Replace("%%PC%%", WebUtility.HtmlEncode(pc ?? "電腦"));
+        public static string Html(string pc, bool tailscale = false) => Template.Replace("%%PC%%", WebUtility.HtmlEncode(pc ?? "電腦"))
+            .Replace("%%HOW%%", tailscale ? "走你的 Tailscale 私人網路，全程加密，不在同一個 Wi-Fi 也能傳。" : "只在同一個 Wi-Fi 裡傳，不經過網路上的任何伺服器。");
 
         private const string Template = """
 <!doctype html>
@@ -77,7 +78,7 @@ footer{color:var(--dim);font-size:12px;text-align:center;margin-top:6px}
     <h2>電腦傳來的</h2>
     <div id="list"><p class="empty">在電腦上把檔案拖到「手機傳檔」卡片，或按「傳剪貼簿」，就會出現在這裡。</p></div>
   </section>
-  <footer>只在同一個 Wi-Fi 裡傳，不經過網路上的任何伺服器。電腦那邊關掉傳檔，這個網頁就失效。</footer>
+  <footer>%%HOW%%電腦那邊關掉傳檔，這個網頁就失效。</footer>
 </main>
 <div class="toast" id="toast"></div>
 <script>

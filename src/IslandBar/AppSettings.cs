@@ -233,6 +233,8 @@ namespace IslandBar
         /// <summary>行程有 Meet／Teams／Zoom 連結：開始前提醒並可以點一下加入</summary>
         public bool MeetingJoinPrompt { get; set; } = true;
         public int MeetingLeadMinutes { get; set; } = 5;
+        /// <summary>手機傳檔走哪個網路：auto（有 Tailscale 就用它）、tailscale、lan</summary>
+        public string PhoneShareNetwork { get; set; } = "auto";
         /// <summary>手機傳檔：收到的檔案存到哪（空白＝下載\手機傳來）</summary>
         public string PhoneShareFolder { get; set; } = "";
         /// <summary>有選取文字時，只摘要／翻譯選取的文字（沒選取才擷取整個視窗）</summary>
