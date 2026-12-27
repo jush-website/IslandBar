@@ -1,0 +1,8 @@
+island 14,653 shown=True away 964,60
+✓ 離開時點得到底下　mode=Compact clickThrough=True
+✓ 快速劃過不展開　mode=Compact clickThrough=True
+✓ 停住就展開　mode=Expanded clickThrough=False
+✓ 點旁邊就收起　mode=Compact clickThrough=True
+✓ 收起後又點得到底下　mode=Compact clickThrough=True
+✓ 移到對話鈕上馬上可以按　mode=Compact clickThrough=False
+✓ 停在對話鈕上不會展開　mode=Compact clickThrough=False
