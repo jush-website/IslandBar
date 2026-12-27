@@ -297,10 +297,19 @@ namespace IslandBar
             int fromEnd = _text.Text.Length - Math.Max(0, VisibleChars().first);
             _limit *= 3;
             Render(toEnd: false);
-            _text.UpdateLayout();
-            var r = _text.GetRectFromCharacterIndex(Math.Max(0, _text.Text.Length - fromEnd));
-            if (!r.IsEmpty) _text.ScrollToVerticalOffset(Math.Max(0, _text.VerticalOffset + r.Top));
-            Redraw();
+            int target = Math.Max(0, _text.Text.Length - fromEnd);
+            void Back()
+            {
+                // 很長的文字是慢慢排版的：先捲到最下面逼它排完，才問得到位置
+                _text.ScrollToEnd();
+                _text.UpdateLayout();
+                var r = _text.GetRectFromCharacterIndex(target);
+                if (!r.IsEmpty) _text.ScrollToVerticalOffset(Math.Max(0, _text.VerticalOffset + r.Top));
+                _text.UpdateLayout();
+                Redraw();
+            }
+            Back();
+            Dispatcher.BeginInvoke(new Action(Back), System.Windows.Threading.DispatcherPriority.Background);
         }
 
         private System.Windows.Threading.DispatcherTimer _searchLater;
