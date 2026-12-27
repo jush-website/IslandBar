@@ -56,7 +56,6 @@ namespace IslandBar
                 Rect R(int i) => w.DebugRect(i) ?? throw new Exception($"第 {i} 段看不到");
                 int missing = Enumerable.Range(0, w.DebugCount).Count(i => w.DebugRect(i) == null);
                 Check("每一段都有畫出卡片", missing == 0, $"少了 {missing} 段");
-                log.AppendLine("終端機複製：" + w.DebugLines());
                 Point Left(int i) { var r = R(i); return new Point(r.X + 40, r.Y + 15); }
                 await Click(Left(2));
                 string got = await Clip();
@@ -92,6 +91,33 @@ namespace IslandBar
                 got = await Clip();
                 Check("只複製輸出", got == "On branch main\nnothing to commit, working tree clean", got);
                 ShotCursor(5, 5);
+                w.Close();
+
+                // 很長的內容：捲到哪都有卡片、點的就是那一段、載入更早的內容時停在原本的地方
+                var big = new StringBuilder();
+                for (int i = 0; i < 1500; i++) { big.Append("PS C:\\p> git log ").Append(i).Append('\n'); for (int j = 0; j < 1 + i % 9; j++) big.Append("  file").Append(i).Append('_').Append(j).Append(".cs | 12 +++---\n"); }
+                w = new TerminalCopyWindow(new TerminalText.Result { App = "測試", Text = big.ToString() }, (h, t) => Task.FromResult(true), _settings);
+                w.Show();
+                await Task.Delay(1500);
+                Check("很長的內容：一開始在最下面", w.DebugCovered() && w.DebugRect(w.DebugCount - 1) != null, w.DebugTop());
+                foreach (double part in new[] { 0.7, 0.35, 0.02 })
+                {
+                    w.DebugText.ScrollToVerticalOffset(w.DebugText.ExtentHeight * part);
+                    await Task.Delay(500);
+                    Check($"捲到 {part:0%}，卡片都在", w.DebugCovered(), w.DebugTop());
+                    int mid = Enumerable.Range(0, w.DebugCount).First(i => w.DebugRect(i) is Rect q && q.Y > w.DebugText.PointToScreen(new Point(0, 100)).Y);
+                    await Click(Left(mid));
+                    got = await Clip();
+                    Check($"捲到 {part:0%}，點的就是那一段", got == w.DebugBlockText(mid), got);
+                }
+                string topBefore = w.DebugTop();
+                w.DebugOlder();
+                await Task.Delay(1500);
+                Check("載入更早的內容，停在原本的地方", w.DebugTop() == topBefore && w.DebugCovered(), topBefore.Replace("\n", "⏎") + " → " + w.DebugTop().Replace("\n", "⏎"));
+                w.DebugSearch("file140");
+                await Task.Delay(1500);
+                ShotCursor(5, 5); await Task.Delay(300);
+                Screen("terminal-search", w);
             }
             catch (Exception ex) { log.AppendLine("✗ 終端機複製測試：" + ex); }
             finally { _settings.TerminalCloseAfterCopy = oldClose; w?.Close(); }

@@ -294,13 +294,12 @@ namespace IslandBar
         private void ShowOlder()
         {
             // 停在原本看的地方：從最後面數第幾個字
-            int first = 0;
-            try { first = _text.GetCharacterIndexFromLineIndex(Math.Max(0, _text.GetFirstVisibleLineIndex())); } catch { }
-            int fromEnd = _text.Text.Length - first;
+            int fromEnd = _text.Text.Length - Math.Max(0, VisibleChars().first);
             _limit *= 3;
             Render(toEnd: false);
             _text.UpdateLayout();
-            try { _text.ScrollToLine(Math.Max(0, _text.GetLineIndexFromCharacterIndex(Math.Max(0, _text.Text.Length - fromEnd)))); } catch { }
+            var r = _text.GetRectFromCharacterIndex(Math.Max(0, _text.Text.Length - fromEnd));
+            if (!r.IsEmpty) _text.ScrollToVerticalOffset(Math.Max(0, _text.VerticalOffset + r.Top));
             Redraw();
         }
 
@@ -349,12 +348,8 @@ namespace IslandBar
             if (_shown.Count == 0 || _text.ActualWidth < 40) return;
             try
             {
-                int l0 = _text.GetFirstVisibleLineIndex(), l1 = _text.GetLastVisibleLineIndex();
-                if (l0 < 0 || l1 < l0) return;
-                // 自訂行距時文字框回報的範圍會差一兩行：上下多算幾行
-                l0 = Math.Max(0, l0 - 2);
-                l1 = Math.Min(_text.LineCount - 1, l1 + 3);
-                int c0 = _text.GetCharacterIndexFromLineIndex(l0), c1 = _text.GetCharacterIndexFromLineIndex(l1) + _text.GetLineLength(l1);
+                var (c0, c1) = VisibleChars();
+                if (c0 < 0) return;
                 double w = Math.Max(10, _text.ActualWidth - (_text.ExtentHeight > _text.ViewportHeight ? 16 : 0) - 4);   // 右邊留給捲軸
                 for (int i = FirstAt(c0); i < _shown.Count; i++)
                 {
@@ -380,7 +375,7 @@ namespace IslandBar
                 {
                     string all = _text.Text;
                     int n = 0;
-                    for (int at = all.IndexOf(q, c0, StringComparison.OrdinalIgnoreCase); at >= 0 && at < c1 && n++ < 300; at = at + q.Length < all.Length ? all.IndexOf(q, at + q.Length, StringComparison.OrdinalIgnoreCase) : -1)
+                    for (int at = all.IndexOf(q, Math.Min(c0, all.Length), StringComparison.OrdinalIgnoreCase); at >= 0 && at < c1 && n++ < 300; at = at + q.Length < all.Length ? all.IndexOf(q, at + q.Length, StringComparison.OrdinalIgnoreCase) : -1)
                     {
                         var a = _text.GetRectFromCharacterIndex(at);
                         var z = _text.GetRectFromCharacterIndex(at + q.Length - 1, true);
@@ -392,6 +387,16 @@ namespace IslandBar
                 }
             }
             catch (Exception ex) { Log.Error("TerminalCopy.Draw", ex); }
+        }
+
+        /// <summary>
+        /// 畫面上第一個和最後一個字。用座標問：自訂行距時，文字框「第幾行從第幾個字開始」會算錯
+        /// </summary>
+        private (int first, int last) VisibleChars()
+        {
+            int a = _text.GetCharacterIndexFromPoint(new Point(_text.Padding.Left + 1, 1), true);
+            int z = _text.GetCharacterIndexFromPoint(new Point(Math.Max(1, _text.ActualWidth - 30), Math.Max(1, _text.ActualHeight - 1)), true);
+            return (a, z < 0 ? _text.Text.Length : z + 1);
         }
 
         /// <summary>第一段結尾在這個字之後的</summary>
@@ -711,11 +716,14 @@ internal string DebugRows => $"畫了 {_shown.Count} 段、還沒畫 {_older} �
             return new Rect(_text.PointToScreen(r.r.TopLeft), _text.PointToScreen(r.r.BottomRight));
         }
         internal int DebugCount => _shown.Count;
-        internal string DebugLines()
+        internal string DebugTop() { int c = VisibleChars().first; return _text.Text.Substring(c, Math.Min(40, _text.Text.Length - c)); }
+        internal void DebugOlder() => ShowOlder();
+        /// <summary>畫面從上到下是不是都有卡片（段落之間的空隙不超過 40）</summary>
+        internal bool DebugCovered()
         {
-            var s = _shown[^1];
-            int l1 = _text.GetLastVisibleLineIndex();
-            return $"字數 {_text.Text.Length} 行數 {_text.LineCount} 看得到 {_text.GetFirstVisibleLineIndex()}～{l1}，那一行 {_text.GetCharacterIndexFromLineIndex(l1)}+{_text.GetLineLength(l1)}，最後一段 {s.start}～{s.end} 頭 {_text.GetRectFromCharacterIndex(s.start)} 尾 {_text.GetRectFromCharacterIndex(s.end - 1, true)}，畫了 {_rects.Count}";
+            double y = 0;
+            foreach (var (_, r) in _rects) { if (r.Bottom < 0) continue; if (r.Top - y > 40) return false; y = r.Bottom; }
+            return _text.ActualHeight - y < 40;
         }
         internal string DebugBlockText(int index) => _shown[index].b.FullText;
     }
