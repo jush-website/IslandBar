@@ -74,6 +74,7 @@ namespace IslandBar
             SourceInitialized += (s, e) => DarkUi.DarkTitleBar(this);
             _text.FontFamily = Mono;
             _text.Foreground = DarkUi.Fg;
+            TextBlock.SetLineHeight(_text, 18.5);
             _text.SelectionBrush = DarkUi.Accent;
             _status.Foreground = DarkUi.Dim;
             _empty.Foreground = DarkUi.Dim;
@@ -351,14 +352,14 @@ namespace IslandBar
                 int l0 = _text.GetFirstVisibleLineIndex(), l1 = _text.GetLastVisibleLineIndex();
                 if (l0 < 0 || l1 < l0) return;
                 int c0 = _text.GetCharacterIndexFromLineIndex(l0), c1 = _text.GetCharacterIndexFromLineIndex(l1) + _text.GetLineLength(l1);
-                double w = Math.Max(10, _text.ViewportWidth > 0 ? _text.ViewportWidth : _text.ActualWidth) - 4;
+                double w = Math.Max(10, _text.ActualWidth - (_text.ExtentHeight > _text.ViewportHeight ? 16 : 0) - 4);   // 右邊留給捲軸
                 for (int i = FirstAt(c0); i < _shown.Count && _shown[i].start <= c1; i++)
                 {
                     var s = _shown[i];
                     var a = _text.GetRectFromCharacterIndex(s.start);
                     var z = _text.GetRectFromCharacterIndex(Math.Max(s.start, s.end - 1), true);
                     if (a.IsEmpty || z.IsEmpty) continue;
-                    var r = new Rect(2, a.Top - 6, w, Math.Max(8, z.Bottom - a.Top + 12));
+                    var r = new Rect(2, a.Top - 5, w, Math.Max(8, z.Bottom - a.Top + 10));
                     _rects.Add((s, r));
                     bool picked = _picked.Contains(s.b), hover = s == _hover;
                     var fill = s.b.Kind == BlockKind.User ? DarkUi.AccentSoft : hover ? DarkUi.Card : DarkUi.Panel;
