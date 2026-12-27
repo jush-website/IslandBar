@@ -1,0 +1,3 @@
+dock 31,220 380x500; island window 8,298 756x414
+fullscreen: dock visible=False
+after fullscreen: dock visible=True

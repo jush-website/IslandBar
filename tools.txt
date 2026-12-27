@@ -1,0 +1,28 @@
+home daily placed=6 used=8 overflow=0 :: clock@0,0 weather@0,1 media@0,2 next@1,0 focus@1,2 water@1,3
+snip/pick ok
+split ps: [pre](2) | git status(2) | dir(6) | (0)
+split mixed: ls(1) | python -V(1) | echo hi(1) | npm test(1)
+transform: npm install; npm run build
+unwrap: abcdef / abc\ndef
+terminal hwnd=328240 class=CASCADIA_HOSTING_WINDOW_CLASS
+read how= cols=0 chars=0 err=讀不到這個視窗的文字
+---- text ----
+
+--------------
+終端機複製：畫了 7 段、還沒畫 0 段，共 7 段
+✓ 終端機複製：每一段都有畫出卡片
+✓ 終端機複製：點一段複製整段
+✓ 終端機複製：AI 回覆：折斷的長句接回去、圓點和縮排拿掉
+✓ 終端機複製：拖曳跨段框選，放開就複製
+✓ 終端機複製：Ctrl＋點多選兩段
+✓ 終端機複製：只複製輸出
+✓ 終端機複製：很長的內容：一開始在最下面
+✓ 終端機複製：捲到 70%，卡片都在
+✓ 終端機複製：捲到 70%，點的就是那一段
+✓ 終端機複製：捲到 35%，卡片都在
+✓ 終端機複製：捲到 35%，點的就是那一段
+✓ 終端機複製：捲到 2%，卡片都在
+✓ 終端機複製：捲到 2%，點的就是那一段
+✓ 終端機複製：載入更早的內容，停在原本的地方
+desktop widgets ok
+image->pdf ok: test0.pdf 4390B / test0_等2張.pdf 4797B

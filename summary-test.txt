@@ -1,0 +1,23 @@
+OCR：
+Q3 project review meeting rescheduled - Mail
+Inbox Sent Drafts Reply Fomard Delete Archive
+[Important] Q3 project review meeting rescheduled
+From: Daniel Wang <daniel.wang@example.com> To: Project team
+Hi everyone,
+The Q3 project review originally planned for Tuesday, November 25 at 2:00 PM has been moved to Thursday,
+November 27 at 10:00 AM because a client is visiting. The location is unchanged: the large meeting room on the 5th
+floor.
+Team leads, please upload your latest progress report to the shared folder by 5:00 PM on Wednesday, November 26.
+Each report must include the current completion rate, the problems you ran into, and the support you need.
+Also note that the deadline for next month's budget requests has been moved up to December 3. Late requests will
+not be included in the Q4 budget.
+If you have any questions, just reply to this email.
+Thanks,
+Daniel
+
+card visible=True done=True at 26,541 420x175
+card2 at 26,407 420x313; island 0,410
+
+selection test (UIA on window): 'The Q3 project review has been moved to Thursda'
+via focused element: 'The Q3 project review has been moved to Thursda'
+no selection: '(null)'
