@@ -356,12 +356,14 @@ namespace IslandBar
                 l1 = Math.Min(_text.LineCount - 1, l1 + 3);
                 int c0 = _text.GetCharacterIndexFromLineIndex(l0), c1 = _text.GetCharacterIndexFromLineIndex(l1) + _text.GetLineLength(l1);
                 double w = Math.Max(10, _text.ActualWidth - (_text.ExtentHeight > _text.ViewportHeight ? 16 : 0) - 4);   // 右邊留給捲軸
-                for (int i = FirstAt(c0); i < _shown.Count && _shown[i].start <= c1; i++)
+                for (int i = FirstAt(c0); i < _shown.Count; i++)
                 {
                     var s = _shown[i];
                     var a = _text.GetRectFromCharacterIndex(s.start);
                     var z = _text.GetRectFromCharacterIndex(Math.Max(s.start, s.end - 1), true);
-                    if (a.IsEmpty || z.IsEmpty) continue;
+                    if (a.IsEmpty) continue;
+                    if (a.Top > _text.ActualHeight) break;   // 後面的都在畫面下面了
+                    if (z.IsEmpty) z = a;
                     var r = new Rect(2, a.Top - 5, w, Math.Max(8, z.Bottom - a.Top + 10));
                     _rects.Add((s, r));
                     bool picked = _picked.Contains(s.b), hover = s == _hover;
@@ -709,6 +711,12 @@ internal string DebugRows => $"畫了 {_shown.Count} 段、還沒畫 {_older} �
             return new Rect(_text.PointToScreen(r.r.TopLeft), _text.PointToScreen(r.r.BottomRight));
         }
         internal int DebugCount => _shown.Count;
+        internal string DebugLines()
+        {
+            var s = _shown[^1];
+            int l1 = _text.GetLastVisibleLineIndex();
+            return $"字數 {_text.Text.Length} 行數 {_text.LineCount} 看得到 {_text.GetFirstVisibleLineIndex()}～{l1}，那一行 {_text.GetCharacterIndexFromLineIndex(l1)}+{_text.GetLineLength(l1)}，最後一段 {s.start}～{s.end} 頭 {_text.GetRectFromCharacterIndex(s.start)} 尾 {_text.GetRectFromCharacterIndex(s.end - 1, true)}，畫了 {_rects.Count}";
+        }
         internal string DebugBlockText(int index) => _shown[index].b.FullText;
     }
 }
