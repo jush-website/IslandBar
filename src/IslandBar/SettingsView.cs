@@ -1770,8 +1770,8 @@ namespace IslandBar
             // ---- 手機傳檔 ----
             p.Children.Add(Heading("手機傳檔", 24));
             p.Children.Add(Note("手機和電腦連同一個 Wi-Fi，或都開著 Tailscale（私人 VPN，在哪裡都能傳），在動態島「快速設定 → 手機傳檔」（或系統匣、或把檔案拖到動態島選「手機」）打開 QR code，手機相機掃一下就能互傳照片、檔案和文字，不用線、不用裝 App。只收區域網路或 Tailscale 來的連線，網址每次都不一樣，10 分鐘沒動作自動關閉。第一次用時 Windows 會問防火牆，請允許「私人網路」。"));
-            p.Children.Add(Labeled("走哪個網路", Segmented(new[] { ("自動（有 Tailscale 就用它）", "auto"), ("只用 Tailscale", "tailscale"), ("區域網路", "lan") },
-                S.PhoneShareNetwork is "tailscale" or "lan" ? S.PhoneShareNetwork : "auto", v => { S.PhoneShareNetwork = v; Changed(); })));
+            p.Children.Add(Labeled("走哪個網路", Segmented(new[] { ("自動（有 Tailscale 就用它）", 0), ("只用 Tailscale", 1), ("區域網路", 2) },
+                S.PhoneShareNetwork == "tailscale" ? 1 : S.PhoneShareNetwork == "lan" ? 2 : 0, v => { S.PhoneShareNetwork = v == 1 ? "tailscale" : v == 2 ? "lan" : "auto"; Changed(); })));
             var shareFolder = new TextBlock { Foreground = Fg, FontSize = 12.5, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 6, 0, 0) };
             void ShowFolder() { string f = _h.PhoneShareFolder?.Invoke() ?? ""; shareFolder.Text = "收到的檔案存到：" + f; shareFolder.ToolTip = f; }
             ShowFolder();
