@@ -15,6 +15,62 @@ namespace IslandBar
         [DllImport("user32.dll", EntryPoint = "keybd_event")] private static extern void ShotKey(byte vk, byte scan, uint flags, UIntPtr extra);
         [DllImport("user32.dll", EntryPoint = "mouse_event")] private static extern void ShotMouse(uint flags, int dx, int dy, uint data, UIntPtr extra);
 
+        /// <summary>自動測試：在測試機加一個 100.x 位址當成 Tailscale，看是不是只有從那裡連得進來</summary>
+        private async Task PhoneTailscaleShots(string dir, StringBuilder log, PhoneShare share, System.Net.Http.HttpClient http)
+        {
+            const string ts = "100.101.102.50";
+            void Ok(string what, bool ok, string more = "") => log.AppendLine($"{(ok ? "✓" : "✗")} Tailscale：{what} {more}");
+            void Netsh(string args)
+            {
+                using var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("netsh.exe", args) { UseShellExecute = false, CreateNoWindow = true });
+                p.WaitForExit(15000);
+            }
+            async Task<bool> Reach(string host)
+            {
+                using var c = new System.Net.Http.HttpClient(new System.Net.Http.HttpClientHandler { UseProxy = false }) { Timeout = TimeSpan.FromSeconds(5) };
+                try { return (await c.GetAsync($"http://{host}:{share.Port}/s/{share.Token}/state")).IsSuccessStatusCode; } catch { return false; }
+            }
+            string old = _settings.PhoneShareNetwork;
+            var card = _window.PhoneShareCardWindow;
+            try
+            {
+                string lan = share.Addresses.FirstOrDefault(a => !a.IsTailscale)?.Ip;
+                Ok("一開始走區域網路", !share.ViaTailscale && lan != null && await Reach(lan), share.Current?.Adapter);
+                Netsh($"interface ipv4 add address \"Loopback Pseudo-Interface 1\" {ts} 255.255.255.255");
+                await Task.Delay(3000);
+                PhoneShare.AddressSource = () => { var l = PhoneShare.LanAddresses(); l.RemoveAll(a => a.Ip == ts); l.Add(new LanAddress { Ip = ts, Adapter = "Tailscale", IsTailscale = true }); return l; };
+                share.RefreshAddresses();
+                share.SetMode("auto");
+                card.SetSession(share.Url, "Tailscale", false, _window.PhoneShareFolder, true, true);
+                Ok("自動改用 Tailscale", share.ViaTailscale && share.Host == ts, share.Host);
+                Ok("從 Tailscale 連得進來", await Reach(ts));
+                Ok("區域網路連不進來", !await Reach(lan));
+                Ok("網頁寫的是走 Tailscale", (await http.GetStringAsync($"http://127.0.0.1:{share.Port}/s/{share.Token}/")).Contains("Tailscale 私人網路"));
+                card.SetWaiting();
+                card.SetTip("✓ my-iphone 在線上，可以掃了", true);
+                await Task.Delay(500);
+                Grab(card, Path.Combine(dir, "phone-tailscale.png"));
+                share.SetMode("lan");
+                Ok("切回區域網路又連得進來", !share.ViaTailscale && await Reach(lan));
+                PhoneShare.AddressSource = PhoneShare.LanAddresses;
+                share.SetMode("tailscale");
+                Ok("指定 Tailscale 但沒連線：不會改用別的網路", share.Current == null && !await Reach(lan));
+                card.SetSession(null, "", false, _window.PhoneShareFolder, true, true);
+                card.SetWaiting("Tailscale 沒有連線");
+                card.SetTip("電腦的 Tailscale 沒有連線，點這裡打開它", false);
+                await Task.Delay(500);
+                Grab(card, Path.Combine(dir, "phone-tailscale-off.png"));
+            }
+            catch (Exception ex) { log.AppendLine("✗ Tailscale 測試：" + ex); }
+            finally
+            {
+                PhoneShare.AddressSource = PhoneShare.LanAddresses;
+                share.SetMode("auto");
+                _settings.PhoneShareNetwork = old;
+                Netsh($"interface ipv4 delete address \"Loopback Pseudo-Interface 1\" {ts}");
+            }
+        }
+
         /// <summary>自動測試：終端機複製，真的用滑鼠點、拖、Ctrl＋點，看剪貼簿裡是不是畫面上那些字</summary>
         private async Task TerminalCopyShots(string dir, StringBuilder log)
         {

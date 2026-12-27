@@ -26,7 +26,8 @@ namespace IslandBar
         private readonly FrameworkElement _root;
         private readonly ScaleTransform _scale = new ScaleTransform(0.92, 0.92);
         private readonly Image _qr;
-        private readonly TextBlock _status, _url, _net, _folder, _empty;
+        private readonly TextBlock _status, _url, _net, _folder, _empty, _sub, _step1, _tip, _foot;
+        private readonly StackPanel _netChips;
         private readonly Ellipse _dot;
         private readonly StackPanel _list;
         private readonly Rectangle _dropRect;
@@ -39,6 +40,8 @@ namespace IslandBar
         public event Action PickFilesRequested;
         public event Action ClipboardRequested;
         public event Action NextAddressRequested;
+        /// <summary>選了走哪個網路：tailscale 或 lan</summary>
+        public event Action<string> NetworkChosen;
         public event Action OpenFolderRequested;
         public event Action<string> RemoveOfferRequested;
 
@@ -89,7 +92,8 @@ namespace IslandBar
             });
             var titles = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
             titles.Children.Add(new TextBlock { Text = "手機傳檔", FontWeight = FontWeights.SemiBold, FontSize = 14 });
-            titles.Children.Add(new TextBlock { Text = "同一個 Wi-Fi，掃 QR code 就能互傳", Foreground = Dim, FontSize = 11.5, TextTrimming = TextTrimming.CharacterEllipsis });
+            _sub = new TextBlock { Text = "同一個 Wi-Fi，掃 QR code 就能互傳", Foreground = Dim, FontSize = 11.5, TextTrimming = TextTrimming.CharacterEllipsis };
+            titles.Children.Add(_sub);
             Grid.SetColumn(titles, 1);
             header.Children.Add(titles);
             var btns = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Top };
@@ -108,6 +112,8 @@ namespace IslandBar
             top.Children.Add(new Border { Background = Brushes.White, CornerRadius = new CornerRadius(12), Padding = new Thickness(6), Child = _qr, VerticalAlignment = VerticalAlignment.Top });
 
             var side = new StackPanel { Margin = new Thickness(14, 2, 0, 0) };
+            _netChips = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(-2, 0, 0, 8), Visibility = Visibility.Collapsed };
+            side.Children.Add(_netChips);
             var statusRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 8) };
             _dot = new Ellipse { Width = 8, Height = 8, Fill = Dim, Margin = new Thickness(0, 0, 7, 0), VerticalAlignment = VerticalAlignment.Center };
             statusRow.Children.Add(_dot);
@@ -126,10 +132,14 @@ namespace IslandBar
                     Child = new TextBlock { Text = n, FontSize = 10, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center }
                 });
                 var tb = new TextBlock { Text = t, Foreground = Frozen(0xD0, 0xD0, 0xD6), FontSize = 12.5, TextWrapping = TextWrapping.Wrap };
+                if (n == "1") _step1 = tb;
                 Grid.SetColumn(tb, 1);
                 g.Children.Add(tb);
                 side.Children.Add(g);
             }
+            _tip = new TextBlock { FontSize = 11.5, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 0), Visibility = Visibility.Collapsed };
+            _tip.MouseLeftButtonUp += (s, e) => _tipClick?.Invoke();
+            side.Children.Add(_tip);
             _url = new TextBlock { Foreground = Dim, FontSize = 11, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 4, 0, 0), Cursor = Cursors.Hand, ToolTip = "按一下複製網址" };
             _url.MouseLeftButtonUp += async (s, e) => { if (await ClipboardWriter.SetTextAsync(_fullUrl)) _url.Text = "已複製網址"; };
             side.Children.Add(_url);
@@ -178,11 +188,8 @@ namespace IslandBar
             var footText = new StackPanel();
             _folder = new TextBlock { Foreground = Dim, FontSize = 11, TextTrimming = TextTrimming.CharacterEllipsis };
             footText.Children.Add(_folder);
-            footText.Children.Add(new TextBlock
-            {
-                Foreground = Dim, FontSize = 11, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 0),
-                Text = "連不上？確認兩邊是同一個 Wi-Fi；Windows 問防火牆時要允許 IslandBar（私人網路）。10 分鐘沒動作會自動關閉。"
-            });
+            _foot = new TextBlock { Foreground = Dim, FontSize = 11, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 0) };
+            footText.Children.Add(_foot);
             foot.Children.Add(footText);
             var openFolder = MiniChip("", "打開資料夾", () => OpenFolderRequested?.Invoke());
             openFolder.VerticalAlignment = VerticalAlignment.Top;
@@ -250,17 +257,52 @@ namespace IslandBar
         //  狀態
         // ================================================================
 
-        public void SetSession(string url, string adapter, bool canSwitch, string folder)
+        /// <summary>url 是 null：現在沒有可以用的網路，不顯示 QR code</summary>
+        public void SetSession(string url, string adapter, bool canSwitch, string folder, bool tailscale, bool canTailscale)
         {
-            _fullUrl = url;
-            _url.Text = url;
-            _url.ToolTip = url + "\n按一下複製網址";
-            try { _qr.Source = Qr.Bitmap(url); } catch (Exception ex) { Log.Write("PhoneShare: QR 失敗 " + ex.Message); }
+            _fullUrl = url ?? "";
+            _url.Text = _fullUrl;
+            _url.ToolTip = url == null ? null : url + "\n按一下複製網址";
+            try { _qr.Source = url == null ? null : Qr.Bitmap(url); } catch (Exception ex) { Log.Write("PhoneShare: QR 失敗 " + ex.Message); }
+            _sub.Text = tailscale ? "走 Tailscale 私人網路，不在同一個 Wi-Fi 也能傳" : "同一個 Wi-Fi，掃 QR code 就能互傳";
+            _step1.Text = tailscale ? "手機打開 Tailscale，跟電腦在同一個私人網路" : "手機連上跟電腦同一個 Wi-Fi";
+            _foot.Text = (tailscale ? "只收從 Tailscale 來的連線。連不上？確認手機的 Tailscale 是開的；Windows 問防火牆時要允許 IslandBar。"
+                : "連不上？確認兩邊是同一個 Wi-Fi；Windows 問防火牆時要允許 IslandBar（私人網路）。") + "10 分鐘沒動作會自動關閉。";
+            _netChips.Children.Clear();
+            _netChips.Visibility = canTailscale ? Visibility.Visible : Visibility.Collapsed;
+            if (canTailscale)
+            {
+                _netChips.Children.Add(NetChip("Tailscale", tailscale, "tailscale", "私人 VPN：在哪裡都能傳，只收 Tailscale 來的連線"));
+                _netChips.Children.Add(NetChip("區域網路", !tailscale, "lan", "手機和電腦在同一個 Wi-Fi"));
+            }
             _net.Text = canSwitch ? $"網路：{adapter}（換一個 ›）" : "";
             _net.Visibility = canSwitch ? Visibility.Visible : Visibility.Collapsed;
             _folder.Text = "收到的檔案存到：" + folder;
             _folder.ToolTip = folder;
         }
+
+        private Border NetChip(string text, bool on, string mode, string tip)
+        {
+            var b = new Border
+            {
+                Child = new TextBlock { Text = text, FontSize = 12, FontWeight = on ? FontWeights.SemiBold : FontWeights.Normal, Foreground = on ? Bg : Brushes.White },
+                Background = on ? Accent : Card2, CornerRadius = new CornerRadius(12), Padding = new Thickness(11, 4, 11, 5), Margin = new Thickness(2, 0, 4, 0), Cursor = Cursors.Hand, ToolTip = tip
+            };
+            b.MouseLeftButtonUp += (s, e) => { e.Handled = true; if (!on) NetworkChosen?.Invoke(mode); };
+            return b;
+        }
+
+        /// <summary>步驟下面的一句話：手機在不在線上、這個網路能不能用；null＝不顯示</summary>
+        public void SetTip(string text, bool good, Action click = null)
+        {
+            _tip.Text = text ?? "";
+            _tip.Foreground = good ? Accent : Warn;
+            _tip.Visibility = string.IsNullOrEmpty(text) ? Visibility.Collapsed : Visibility.Visible;
+            _tip.Cursor = click == null ? null : Cursors.Hand;
+            _tipClick = click;
+        }
+
+        private Action _tipClick;
 
         public void SetClient(string name)
         {

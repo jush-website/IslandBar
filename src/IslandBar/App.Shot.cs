@@ -538,6 +538,7 @@ namespace IslandBar
                         Grab(pc, Path.Combine(dir, "phone-share-card.png"));
                         Save(pc.Content as Visual, Path.Combine(dir, "phone-share-card-render.png"));
                     }
+                    await PhoneTailscaleShots(dir, phLog, share, http);
                     _window.HidePhoneShareCard();
                     await Task.Delay(400);
                     phLog.AppendLine($"after hide: running={share.Running} cardVisible={_window.PhoneShareCardWindow?.IsVisible}");

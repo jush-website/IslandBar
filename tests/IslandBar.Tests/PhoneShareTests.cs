@@ -37,6 +37,60 @@ namespace IslandBar.Tests
         private Task<HttpResponseMessage> Up(string name, byte[] body) => _http.PostAsync(U("up?name=" + Uri.EscapeDataString(name)), new ByteArrayContent(body));
         private string[] Files() => Directory.GetFiles(_dir).Select(Path.GetFileName).OrderBy(x => x, StringComparer.Ordinal).ToArray();
 
+        // ---------------- Tailscale ----------------
+
+        [Theory]
+        [InlineData("100.90.1.2", "100.117.5.6", true, true)]     // 手機從 Tailscale 連到電腦的 Tailscale 位址
+        [InlineData("192.168.1.5", "192.168.1.9", true, false)]   // 走 Tailscale 時，同一個 Wi-Fi 的人進不來
+        [InlineData("192.168.1.5", "100.117.5.6", true, false)]
+        [InlineData("100.90.1.2", "192.168.1.9", true, false)]
+        [InlineData("127.0.0.1", "127.0.0.1", true, true)]
+        [InlineData("192.168.1.5", "192.168.1.9", false, true)]
+        [InlineData("8.8.8.8", "192.168.1.9", false, false)]
+        [InlineData("8.8.8.8", "100.117.5.6", false, false)]
+        [InlineData("100.90.1.2", "192.168.1.9", false, false)]   // 電信商的 100.x 不算自己人
+        [InlineData("100.90.1.2", "100.117.5.6", false, true)]
+        public void 誰能連進來(string remote, string local, bool tailscale, bool ok) =>
+            Assert.Equal(ok, PhoneShare.Allowed(IPAddress.Parse(remote), IPAddress.Parse(local), tailscale, "100.117.5.6"));
+
+        [Fact]
+        public void 沒有Tailscale位址時選了它就全部不收()
+        {
+            Assert.False(PhoneShare.Allowed(IPAddress.Parse("100.90.1.2"), IPAddress.Parse("100.117.5.6"), true, null));
+            Assert.False(PhoneShare.Allowed(null, IPAddress.Loopback, false, null));
+        }
+
+        [Fact]
+        public void 選用哪個網路()
+        {
+            LanAddress A(string ip, bool ts = false) => new LanAddress { Ip = ip, IsTailscale = ts };
+            var both = new[] { A("140.127.1.1"), A("192.168.1.9"), A("100.117.5.6", true) };
+            var lan = both.Take(2).ToArray();
+            Assert.Equal("100.117.5.6", PhoneShare.Pick(both, "auto", null).Ip);
+            Assert.Equal("100.117.5.6", PhoneShare.Pick(both, "auto", "140.127.1.1").Ip);   // 傳到一半開了 Tailscale：換過去
+            Assert.Equal("140.127.1.1", PhoneShare.Pick(both, "lan", null).Ip);
+            Assert.Equal("192.168.1.9", PhoneShare.Pick(both, "lan", "192.168.1.9").Ip);    // 自己選過的不要跳回去
+            Assert.Equal("140.127.1.1", PhoneShare.Pick(lan, "auto", null).Ip);
+            Assert.Null(PhoneShare.Pick(lan, "tailscale", null));                           // 不會偷偷改用別的網路
+            Assert.Null(PhoneShare.Pick(new LanAddress[0], "auto", null));
+        }
+
+        [Fact]
+        public void 認得出Tailscale網卡和手機()
+        {
+            Assert.True(Tailscale.IsAdapter("Tailscale Tunnel Tailscale", IPAddress.Parse("100.117.5.6")));
+            Assert.False(Tailscale.IsAdapter("Tailscale Tunnel", IPAddress.Parse("169.254.3.4")));
+            Assert.False(Tailscale.IsAdapter("Realtek 乙太網路", IPAddress.Parse("100.117.5.6")));
+            Assert.False(Tailscale.InRange(IPAddress.Parse("100.63.0.1")) || Tailscale.InRange(IPAddress.Parse("100.128.0.1")));
+
+            var s = Tailscale.Parse("{\"BackendState\":\"Running\",\"Peer\":{\"a\":{\"HostName\":\"localhost\",\"DNSName\":\"my-iphone.tail1.ts.net.\",\"OS\":\"iOS\",\"Online\":true},"
+                + "\"b\":{\"HostName\":\"pixel\",\"DNSName\":\"\",\"OS\":\"android\",\"Online\":false},\"c\":{\"HostName\":\"server\",\"DNSName\":\"server.x.\",\"OS\":\"linux\",\"Online\":true}}}");
+            Assert.True(s.Running);
+            Assert.Equal(new[] { ("my-iphone", true), ("pixel", false) }, s.Phones);
+            Assert.True(Tailscale.Parse("{\"BackendState\":\"NeedsLogin\",\"Peer\":null}").NeedsLogin);
+            Assert.Null(Tailscale.Parse("failed to connect to local Tailscale service"));
+        }
+
         [Fact]
         public async Task 密碼不對什麼都拿不到()
         {

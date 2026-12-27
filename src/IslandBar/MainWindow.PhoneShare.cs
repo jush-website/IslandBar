@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Media.Imaging;
 using IslandBar.Conversion;
@@ -44,7 +45,7 @@ namespace IslandBar
         {
             if (_share == null || !_share.Running)
             {
-                try { _share = PhoneShare.Start(PhoneShareFolder); }
+                try { _share = PhoneShare.Start(PhoneShareFolder, mode: _settings.PhoneShareNetwork); }
                 catch (Exception ex)
                 {
                     Log.Error("PhoneShare.Start", ex);
@@ -66,10 +67,12 @@ namespace IslandBar
         private void HookShare(PhoneShare s)
         {
             void Ui(Action a) => Dispatcher.BeginInvoke(a);
+            s.AddressesChanged += () => Ui(() => { if (_share == s) UpdateShareSession(); });
             s.ClientConnected += name => Ui(() =>
             {
                 if (_share != s) return;
                 _shareCard?.SetClient(name);
+                _shareCard?.SetTip(null, true);
                 if (_shareCard == null || !_shareCard.IsVisible) ShowHud(GPhone, null, null, $"{name} 已連上手機傳檔", TimeSpan.FromSeconds(3));
             });
             s.UploadProgress += (name, got, total) => Ui(() => { if (_share == s) _shareCard?.SetUpload(name, got, total); });
@@ -123,8 +126,15 @@ namespace IslandBar
             card.NextAddressRequested += () =>
             {
                 if (_share == null) return;
-                _share.RefreshAddresses();
-                if (_share.Addresses.Count > 1) _share.AddressIndex = (_share.AddressIndex + 1) % _share.Addresses.Count;
+                _share.NextAddress();
+                UpdateShareSession();
+            };
+            card.NetworkChosen += mode =>
+            {
+                _settings.PhoneShareNetwork = mode;
+                try { _settings.Save(); } catch (Exception ex) { Log.Error("PhoneShare.Network", ex); }
+                _share?.SetMode(mode);
+                _shareCard?.SetWaiting();
                 UpdateShareSession();
             };
             card.OpenFolderRequested += () =>
@@ -147,9 +157,54 @@ namespace IslandBar
         private void UpdateShareSession()
         {
             if (_share == null || _shareCard == null) return;
-            var addr = _share.Addresses.Count > 0 ? _share.Addresses[Math.Clamp(_share.AddressIndex, 0, _share.Addresses.Count - 1)] : null;
-            _shareCard.SetSession(_share.Url, addr?.Adapter ?? "沒有網路", _share.Addresses.Count > 1, PhoneShareFolder);
-            if (addr == null) _shareCard.SetWaiting("找不到網路：先連上 Wi-Fi");
+            var addr = _share.Current;
+            bool ts = _share.ViaTailscale;
+            _shareCard.SetSession(addr == null ? null : _share.Url, addr?.Adapter ?? "沒有網路", _share.Addresses.Count(a => a.IsTailscale == ts) > 1, PhoneShareFolder,
+                ts, ts || Tailscale.Installed || _share.Addresses.Any(a => a.IsTailscale));
+            bool seen = _share.Client != null && DateTime.UtcNow - _share.ClientSeen < TimeSpan.FromSeconds(20);
+            if (addr == null) _shareCard.SetWaiting(ts ? "Tailscale 沒有連線" : "找不到網路：先連上 Wi-Fi");
+            else if (!seen) _shareCard.SetWaiting();
+            // 學校、公司直接給公開 IP 的網路：手機連進來會被當成外面的人擋掉
+            _shareCard.SetTip(!ts && addr?.IsPublic == true ? "這個網路給電腦的是公開 IP，手機多半連不進來，建議用 Tailscale" : null, false);
+            if (ts) _ = CheckTailscaleAsync(_share);
+        }
+
+        private System.Windows.Threading.DispatcherTimer _tailTimer;
+        private bool _tailBusy;
+
+        /// <summary>走 Tailscale 時，每 8 秒看一次手機在不在線上，手機連進來就不用看了</summary>
+        private async Task CheckTailscaleAsync(PhoneShare s)
+        {
+            if (_tailTimer == null)
+            {
+                _tailTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(8) };
+                _tailTimer.Tick += (o, e) =>
+                {
+                    if (_share == null || !_share.ViaTailscale || _shareCard == null) { _tailTimer.Stop(); return; }
+                    if (_shareCard.IsVisible && DateTime.UtcNow - _share.ClientSeen > TimeSpan.FromSeconds(20)) _ = CheckTailscaleAsync(_share);
+                };
+            }
+            _tailTimer.Start();
+            if (_tailBusy) return;
+            _tailBusy = true;
+            TailscaleStatus st = null;
+            try { st = await Task.Run(Tailscale.StatusAsync); }
+            catch (Exception ex) { Log.Error("PhoneShare.Tailscale", ex); }
+            finally { _tailBusy = false; }
+            if (_share != s || _shareCard == null || !s.ViaTailscale) return;
+            if (DateTime.UtcNow - s.ClientSeen < TimeSpan.FromSeconds(20)) return;   // 已經連進來了
+            var (text, good) = TailscaleTip(st, s.Current != null);
+            _shareCard.SetTip(text, good, s.Current == null ? Tailscale.OpenApp : null);
+        }
+
+        internal static (string text, bool good) TailscaleTip(TailscaleStatus st, bool hasAddress)
+        {
+            if (st?.NeedsLogin == true) return ("電腦的 Tailscale 還沒登入，點這裡打開它", false);
+            if (!hasAddress) return ("電腦的 Tailscale 沒有連線，點這裡打開它", false);
+            if (st == null) return (null, true);
+            if (st.Phones.Count == 0) return ("私人網路裡沒有手機：手機先裝 Tailscale，登入同一個帳號", false);
+            var on = st.Phones.Where(p => p.online).Select(p => p.name).ToList();
+            return on.Count > 0 ? ($"✓ {string.Join("、", on.Take(2))} 在線上，可以掃了", true) : ("手機不在線上：打開手機的 Tailscale", false);
         }
 
         public void HidePhoneShareCard()
