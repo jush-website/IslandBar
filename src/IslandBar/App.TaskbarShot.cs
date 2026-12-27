@@ -54,6 +54,8 @@ namespace IslandBar
                 await Task.Delay(1500);
                 log.AppendLine($"終端機複製：{w.DebugRows}，{w.DebugStatus}");
                 Rect R(int i) => w.DebugRect(i) ?? throw new Exception($"第 {i} 段看不到");
+                int missing = Enumerable.Range(0, w.DebugCount).Count(i => w.DebugRect(i) == null);
+                Check("每一段都有畫出卡片", missing == 0, $"少了 {missing} 段");
                 Point Left(int i) { var r = R(i); return new Point(r.X + 40, r.Y + 15); }
                 await Click(Left(2));
                 string got = await Clip();

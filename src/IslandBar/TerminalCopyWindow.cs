@@ -351,6 +351,9 @@ namespace IslandBar
             {
                 int l0 = _text.GetFirstVisibleLineIndex(), l1 = _text.GetLastVisibleLineIndex();
                 if (l0 < 0 || l1 < l0) return;
+                // 自訂行距時文字框回報的範圍會差一兩行：上下多算幾行
+                l0 = Math.Max(0, l0 - 2);
+                l1 = Math.Min(_text.LineCount - 1, l1 + 3);
                 int c0 = _text.GetCharacterIndexFromLineIndex(l0), c1 = _text.GetCharacterIndexFromLineIndex(l1) + _text.GetLineLength(l1);
                 double w = Math.Max(10, _text.ActualWidth - (_text.ExtentHeight > _text.ViewportHeight ? 16 : 0) - 4);   // 右邊留給捲軸
                 for (int i = FirstAt(c0); i < _shown.Count && _shown[i].start <= c1; i++)
